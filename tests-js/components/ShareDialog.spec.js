@@ -776,7 +776,7 @@ describe('ShareDialog', () => {
 	})
 
 	it('says honestly how a repeat is recognised on an anonymous form without login', async () => {
-		const honest = 'a repeat is recognized by network and browser'
+		const honest = 'a repeat is recognized by a cookie in the browser'
 		const open = async (settings) => {
 			const wrapper = mountDialog(makeForm({ public_token: 'tok', ...settings }))
 			await flushPromises()

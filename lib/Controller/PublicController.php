@@ -13,6 +13,7 @@ use OCA\FormVox\Security\FormNotFoundException;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Security\FormSecrets;
 use OCA\FormVox\Service\BrandingService;
+use OCA\FormVox\Service\BrowserIds;
 use OCA\FormVox\Service\ChallengeService;
 use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormRepository;
@@ -203,6 +204,11 @@ class PublicController extends Controller {
 		return !empty($form['settings']['allowed_users'] ?? []) || !empty($form['settings']['allowed_groups'] ?? []);
 	}
 
+	/** Only a form that takes one response per person without sign-in uses the browser's id, to issue it or to read it. */
+	private function needsBrowserId(array $form): bool {
+		return !$this->requiresLogin($form) && !$this->isRestricted($form) && !($form['settings']['allow_multiple'] ?? false);
+	}
+
 	/**
 	 * The link password: the cookie from an earlier visit, or the password itself (#82). Every wrong one counts
 	 * towards Nextcloud's brute-force protection, on every entry point (qual#10, secu#17); after too many it
@@ -325,6 +331,12 @@ class PublicController extends Controller {
 		if ($password === self::PASSWORD_GIVEN) {
 			// So submit and upload can tell the password was given without asking again (#82).
 			$this->setPasswordCookie($response, $fileId, $form);
+		}
+		if ($this->needsBrowserId($form) && BrowserIds::valid($this->request->getCookie(BrowserIds::COOKIE)) === null) {
+			// Issued with the page, so every submit of this fill, retries included, carries the same id. None so that a
+			// frame on an embedding site keeps the same id; the id grants nothing. Browsers drop None without Secure,
+			// which Nextcloud sets only over https.
+			$response->addCookie(BrowserIds::COOKIE, BrowserIds::generate(), new \DateTime(BrowserIds::LIFETIME), $this->request->getServerProtocol() === 'https' ? 'None' : 'Lax');
 		}
 		return $response;
 	}
@@ -449,9 +461,9 @@ class PublicController extends Controller {
 			$response = $this->responseService->submitAuthenticated($fileId, $form, $answers, $user->getUID(), $user->getDisplayName(), $submissionId, $timezone);
 		} else {
 			// Signed in only where the form limits who may answer; then counted per account, still without a name.
-			$restricted = !empty($form['settings']['allowed_users'] ?? []) || !empty($form['settings']['allowed_groups'] ?? []);
-			$account = ($restricted || ($form['settings']['require_login'] ?? false)) ? $user : null;
-			$response = $this->responseService->submitAnonymousWithForm($fileId, $form, $answers, $this->request, $account?->getUID(), $submissionId, $timezone, $user?->getUID());
+			$account = ($this->isRestricted($form) || ($form['settings']['require_login'] ?? false)) ? $user : null;
+			$browserId = $this->needsBrowserId($form) ? BrowserIds::valid($this->request->getCookie(BrowserIds::COOKIE)) : null;
+			$response = $this->responseService->submitAnonymousWithForm($fileId, $form, $answers, $this->request, $account?->getUID(), $submissionId, $timezone, $user?->getUID(), $browserId);
 		}
 
 		return $this->created($response);

@@ -6,6 +6,13 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- **Colleagues behind one address are no longer refused as "already submitted".** An anonymous form that takes one response per person recognised a repeat by network address and browser, so everyone behind one company or school address with the same browser version after the first got `409 already_answered`. A random id in the new cookie `formvox_browser` now tells browsers apart; without the cookie the old check applies. Respondents from before the update are not recognised by the new id and can answer once more. Name the cookie in your privacy notice; the [security docs](https://github.com/nextcloud/formvox/blob/main/docs/admin/security.md#the-cookie-formvox_browser) explain why it needs no consent and give a text. ([#176](https://github.com/nextcloud/formvox/issues/176))
+
+---
+
 ## [1.6.0] - 2026-11-15
 
 **FormVox 1.6 is here.** Notably faster at any size, because responses now live in the Nextcloud database instead of the form file. A PDF of every response, and permissions that follow Nextcloud's own throughout. Plus a public link that never hands out more than it should, and a new icon.
