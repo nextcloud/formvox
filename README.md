@@ -47,7 +47,7 @@ FormVox is available in:
 | **Piping** | Reference answers using `{{question_id}}` | |
 | **Public Links** | Share with anonymous users | |
 | **Login Required** | Require Nextcloud login | |
-| **Duplicate Prevention** | Fingerprint-based detection | |
+| **Duplicate Prevention** | One response per browser, or per account with login | |
 | **Export** | CSV, JSON, Excel export | |
 | **Page Routing** | Skip to pages based on answers | |
 | **QR Codes** | Generate QR codes for form links | |

@@ -154,15 +154,23 @@ Prevent multiple submissions from the same person:
 
 | Method | How It Works | Limitations |
 |--------|--------------|-------------|
-| Browser fingerprint | Tracks browser/device | Can be bypassed |
-| Nextcloud user | One per logged-in user | Requires login |
-| Cookie-based | Stores submission cookie | Cleared by user |
+| Nextcloud user | One response per account | Requires login or a limit to certain users or groups |
+| Browser id | Random id in the cookie `formvox_browser` | Another browser or a private window counts as another person |
+| Network and browser | Address and User-Agent, where the browser has no id | People behind one address with the same browser version count as one |
+
+### Anonymous forms without login
+
+A form that collects anonymously and takes one response per person recognises a repeat by a random id in the cookie `formvox_browser`. FormVox sets it when the page of such a form opens: 32 random hexadecimal characters, valid for one year, `HttpOnly`, and `SameSite=None` over https, so that an embedded form keeps it where the browser allows third-party cookies. The server stores only a keyed hash of the id and the form, so responses to two forms cannot be linked through it.
+
+Without the cookie, for example in an embedded form where the browser blocks third-party cookies, FormVox recognises a repeat by network address and browser.
+
+Why this cookie needs no consent, and what to put in your privacy notice: see [The cookie `formvox_browser`](#the-cookie-formvox_browser).
 
 ### Configuration
 
-1. Open form settings → Submission
-2. Enable **Prevent duplicates**
-3. Choose method
+1. Open the form and choose **Share**
+2. Under **Response settings**, leave **Allow multiple submissions** off (the default)
+3. Turn on **Require login to respond** to count per account instead
 
 ## Data Protection
 
@@ -184,6 +192,27 @@ For EU compliance:
 2. **Consent** - Include a consent checkbox if required
 3. **Data export** - Users can request their data
 4. **Deletion** - Delete responses when no longer needed
+
+### The cookie `formvox_browser`
+
+FormVox stores this cookie without asking for consent. That is lawful only because the cookie is used so narrowly.
+
+**The rule.** Storing information in a browser, or reading it from there, needs consent. The exception is storage that is "strictly necessary in order for the provider of an information society service explicitly requested by the subscriber or user to provide the service" (Article 5(3) of [Directive 2002/58/EC](https://eur-lex.europa.eu/legal-content/EN/TXT/?uri=CELEX:02002L0058-20091219)). National laws implement this, in Germany for example [§ 25(2) no. 2 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html).
+
+**Why the cookie is strictly necessary:**
+- The respondent asks to take part in a form that takes one response per person. Telling a repeat from a new person is part of that service.
+- The form is anonymous, so it cannot ask who someone is. Network address and browser cannot tell apart people behind one address, such as colleagues in one office. A random id in the browser is the least that can.
+- FormVox sets the cookie only where this check needs it: on a form that collects anonymously and does not allow multiple submissions. Forms that require login, are limited to certain users or groups, or allow multiple submissions get no cookie, and FormVox does not read it there.
+- The cookie holds only a random id. It contains no answers, nothing about the person and nothing about the device. FormVox uses it for this check alone. It goes to no third party and serves no analytics or advertising.
+- The server never stores the id. With each response it keeps a keyed hash of the id and the form. The id cannot be read back from the hash, and the hash does not link responses to two forms.
+- It lasts one year, so that a survey that runs for months still recognises a repeat. One cookie serves every form, so a browser holds a single id.
+- Nextcloud sets cookies for its whole web root, so the browser sends this one with every request to the instance. Only FormVox reads it, and only on the forms above.
+
+**Limits.** Whoever deletes the cookie, or uses another browser or a private window, counts as another person. The check keeps honest respondents to one response. It does not stop someone who sets out to answer twice. In Firefox, a frame on another site gets its own cookie for each embedding site, so a person can answer once by link and once on each such site.
+
+**Your privacy notice.** No consent is needed, but respondents must still be informed. The keyed hash stored with each response is pseudonymous personal data under the GDPR. Name its legal basis yourself, for example a legitimate interest in one response per person (Article 6(1)(f) GDPR). You can adapt this text:
+
+> When you open a form that collects anonymously and takes one response per person, we store the cookie `formvox_browser` in your browser. It holds a random id and lasts one year. With your response we store a keyed hash of this id and the form, so that the form can tell whether this browser has answered before. The id cannot be read back from the hash, and the hash does not link your responses to different forms. Where your browser sends no such cookie, we store a keyed hash of your network address and browser instead. With responses to other anonymous forms, we store a keyed hash of your network address and browser, or of your account where you sign in. The cookie is strictly necessary for the form you take part in, so we store it without asking for consent (Article 5(3) of Directive 2002/58/EC; in Germany § 25(2) no. 2 TDDDG).
 
 ### Data Retention
 

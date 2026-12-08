@@ -195,16 +195,15 @@ Voorkom dat gebruikers meerdere antwoorden indienen.
 
 ### Methodes
 
-- **Browser-fingerprint** — detecteer dezelfde browser/device
-- **Nextcloud-gebruiker** — één inzending per ingelogde gebruiker
-- **E-mail-verificatie** — vereist e-mail-bevestiging
+- **Nextcloud-gebruiker** — één antwoord per account, als het formulier login vereist of beperkt is tot bepaalde gebruikers of groepen
+- **Browser-id** — zonder login een willekeurige id in een browsercookie; een andere browser of een privévenster telt als een andere persoon. Wat de cookie bevat en wat in je privacyverklaring hoort: [Beveiliging](../admin/security.nl.md#de-cookie-formvox_browser)
+- **Netwerk en browser** — als de browser geen id heeft: adres en User-Agent
 
 ### Instellingen
 
-1. Open formulier-instellingen
-2. Onder **Inzending-instellingen**
-3. Schakel duplicaten-preventie in
-4. Kies de methode
+1. Open het formulier en kies **Delen**
+2. Laat onder **Reactie-instellingen** de optie **Meerdere inzendingen toestaan** uit (standaard)
+3. Zet **Inloggen vereist om te reageren** aan om per account te tellen
 
 ## Rate limiting
 
