@@ -74,7 +74,7 @@
             {{ t('formvox', 'Allow multiple submissions') }}
           </NcCheckboxRadioSwitch>
           <p v-if="responseSettings.allowAnonymous && !responseSettings.allowMultiple && !responseSettings.requireLogin && !accessRestrictions.enabled" class="hint">
-            {{ t('formvox', 'Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person.') }}
+            {{ t('formvox', 'Without login, a repeat is recognized by a cookie in the browser, without one by network and browser; then colleagues on one network may count as one person. Another browser or a private window counts as another person.') }}
           </p>
 
           <NcCheckboxRadioSwitch

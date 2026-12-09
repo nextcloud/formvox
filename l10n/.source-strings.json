@@ -1,6 +1,6 @@
 {
     "count": 1050,
-    "sha256": "c106c75c7de29bb29ddeae042d89dca0fa2768b29207e6c875611ba22f39c893",
+    "sha256": "e28b39f6dc82be261449fff1a8e1d2debe5a67db3927ace71640949be060c0eb",
     "strings": [
         "'%1$s' is not an option of question '%2$s'",
         "\"{question}\" does not match the required format",
@@ -1015,7 +1015,7 @@
         "Which features are most important to you?",
         "Which form tools have you used before?",
         "Width:",
-        "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person.",
+        "Without login, a repeat is recognized by a cookie in the browser, without one by network and browser; then colleagues on one network may count as one person. Another browser or a private window counts as another person.",
         "Work together",
         "Would you like us to contact you?",
         "Write",

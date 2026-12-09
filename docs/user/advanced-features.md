@@ -186,16 +186,15 @@ Prevent users from submitting multiple responses.
 
 ### Methods
 
-- **Browser fingerprint** - Detect same browser/device
-- **Nextcloud user** - One submission per logged-in user
-- **Email verification** - Require email confirmation
+- **Nextcloud user** - One response per account, where the form requires login or is limited to certain users or groups
+- **Browser id** - Without login, a random id in a browser cookie; another browser or a private window counts as another person. What the cookie holds and what to put in your privacy notice: [Security](../admin/security.md#the-cookie-formvox_browser)
+- **Network and browser** - Where the browser has no id: address and User-Agent
 
 ### Settings
 
-1. Open form settings
-2. Under **Submission settings**
-3. Enable duplicate prevention
-4. Choose the method
+1. Open the form and choose **Share**
+2. Under **Response settings**, leave **Allow multiple submissions** off (the default)
+3. Turn on **Require login to respond** to count per account instead
 
 ## Rate Limiting
 

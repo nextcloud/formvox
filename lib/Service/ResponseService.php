@@ -32,12 +32,14 @@ class ResponseService {
 	/**
 	 * A response on an anonymous form. $accountId is the respondent when the form makes them sign in:
 	 * never stored, only used to recognise a repeat.
+	 *
+	 * @param string|null $signedInAs the account of a respondent who is signed in, though not named in the response
+	 * @param string|null $browserId the browser's id from BrowserIds, if it sent one
 	 */
-	/** @param string|null $signedInAs the account of a respondent who is signed in, though not named in the response */
-	public function submitAnonymousWithForm(int $fileId, array $form, array $answers, IRequest $request, ?string $accountId = null, ?string $submissionId = null, ?string $timezone = null, ?string $signedInAs = null): array {
+	public function submitAnonymousWithForm(int $fileId, array $form, array $answers, IRequest $request, ?string $accountId = null, ?string $submissionId = null, ?string $timezone = null, ?string $signedInAs = null, ?string $browserId = null): array {
 		return $this->submitPublic($fileId, $form, $answers, [
 			'type' => 'anonymous',
-			'fingerprint' => $this->fingerprint($fileId, $request, $accountId),
+			'fingerprint' => $this->fingerprint($fileId, $request, $accountId, $browserId),
 		], $submissionId, $timezone, $signedInAs ?? $accountId);
 	}
 
@@ -652,12 +654,15 @@ class ResponseService {
 	/**
 	 * Recognises a repeat without recording who it was: keyed with the server's secret and the form, and
 	 * without the share token, so a new link does not reset it (M13, L5). A signed-in respondent of an
-	 * anonymous form counts per account (M34); anyone else per network and browser.
+	 * anonymous form counts per account (M34); anyone else per browser id (BrowserIds), and without one per network
+	 * and browser.
 	 */
-	private function fingerprint(int $fileId, IRequest $request, ?string $accountId): string {
-		$subject = $accountId !== null
-			? 'account|' . $accountId
-			: 'request|' . $request->getRemoteAddress() . '|' . $request->getHeader('User-Agent');
+	private function fingerprint(int $fileId, IRequest $request, ?string $accountId, ?string $browserId): string {
+		$subject = match (true) {
+			$accountId !== null => 'account|' . $accountId,
+			$browserId !== null => 'browser|' . $browserId,
+			default => 'request|' . $request->getRemoteAddress() . '|' . $request->getHeader('User-Agent'),
+		};
 		return 'v2:' . bin2hex($this->crypto->calculateHMAC($fileId . '|' . $subject));
 	}
 

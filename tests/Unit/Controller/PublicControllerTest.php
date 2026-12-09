@@ -9,6 +9,7 @@ use OCA\FormVox\Middleware\ExceptionMiddleware;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Service\AnswerValidator;
 use OCA\FormVox\Service\BrandingService;
+use OCA\FormVox\Service\BrowserIds;
 use OCA\FormVox\Service\ChallengeService;
 use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormRepository;
@@ -1633,5 +1634,98 @@ class PublicControllerTest extends TestCase {
 		$resp = $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], null, self::SUBMISSION, null);
 
 		$this->assertSame(Http::STATUS_TOO_MANY_REQUESTS, $resp->getStatus());
+	}
+
+	// ======================================================================
+	// Browser id: tells apart people behind one address on once-per-person forms
+	// ======================================================================
+
+	private const BROWSER_ID = '0123456789abcdef0123456789abcdef';
+
+	/** The request carries these cookies; any other is absent. */
+	private function withCookies(array $cookies, string $protocol = 'https'): void {
+		$this->request->method('getCookie')->willReturnCallback(fn (string $name) => $cookies[$name] ?? null);
+		$this->request->method('getServerProtocol')->willReturn($protocol);
+	}
+
+	public function testAFormThatTakesOneResponsePerPersonGivesTheBrowserAnId(): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['anonymous' => true]));
+		$this->withCookies([]);
+
+		$cookie = $this->respond('showForm', 1, 'TOKEN')->getCookies()[BrowserIds::COOKIE] ?? null;
+
+		$this->assertNotNull($cookie);
+		$this->assertSame($cookie['value'], BrowserIds::valid($cookie['value']));
+		$this->assertSame('None', $cookie['sameSite'], 'a frame on an embedding site keeps it too');
+		$this->assertGreaterThan(new \DateTime('+364 days'), $cookie['expireDate']);
+	}
+
+	public function testWithoutHttpsTheBrowserIdIsLax(): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['anonymous' => true]));
+		$this->withCookies([], 'http');
+
+		$this->assertSame('Lax', $this->respond('showForm', 1, 'TOKEN')->getCookies()[BrowserIds::COOKIE]['sameSite']);
+	}
+
+	public function testABrowserKeepsItsIdAndItsExpiry(): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['anonymous' => true]));
+		$this->withCookies([BrowserIds::COOKIE => self::BROWSER_ID]);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+		$this->assertInstanceOf(TemplateResponse::class, $resp);
+		$this->assertArrayNotHasKey(BrowserIds::COOKIE, $resp->getCookies());
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function formsThatNeedNoBrowserId(): array {
+		return [
+			'several responses allowed' => [['anonymous' => true, 'allow_multiple' => true]],
+			'sign-in required' => [['anonymous' => true, 'require_login' => true]],
+			'limited to a group' => [['anonymous' => true, 'allowed_groups' => ['staff']]],
+			'not anonymous' => [['anonymous' => false]],
+		];
+	}
+
+	/**
+	 * @dataProvider formsThatNeedNoBrowserId
+	 */
+	public function testNoBrowserIdWhereNoCheckNeedsIt(array $settings): void {
+		$this->loginAs('dave');
+		$this->groupManager->method('isInGroup')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith($settings));
+		$this->withCookies([]);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+		$this->assertInstanceOf(TemplateResponse::class, $resp);
+		$this->assertArrayNotHasKey(BrowserIds::COOKIE, $resp->getCookies());
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>, string|null, string|null}>
+	 */
+	public static function browserIdCookies(): array {
+		return [
+			'issued id' => [['anonymous' => true], self::BROWSER_ID, self::BROWSER_ID],
+			'no cookie' => [['anonymous' => true], null, null],
+			'not an id this server issues' => [['anonymous' => true], '<script>', null],
+			'several responses allowed: not read' => [['anonymous' => true, 'allow_multiple' => true], self::BROWSER_ID, null],
+		];
+	}
+
+	/**
+	 * @dataProvider browserIdCookies
+	 */
+	public function testASubmitPassesOnTheBrowsersId(array $settings, ?string $cookie, ?string $expected): void {
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith($settings));
+		$this->withCookies($cookie === null ? [] : [BrowserIds::COOKIE => $cookie]);
+		$this->responseService->expects($this->once())->method('submitAnonymousWithForm')
+			->with(1, $this->anything(), ['q1' => 'a'], $this->anything(), null, null, null, null, $expected)
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], ['p' => 'x'])->getStatus());
 	}
 }

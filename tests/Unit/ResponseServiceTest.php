@@ -209,25 +209,34 @@ class ResponseServiceTest extends TestCase {
 	}
 
 	public function testTheFingerprintIsKeyedAndCannotBeReadBackToTheNetwork(): void {
-		$fp = $this->call('fingerprint', [7, $this->request(), null]);
+		$fp = $this->call('fingerprint', [7, $this->request(), null, null]);
 
 		$this->assertStringStartsWith('v2:', $fp);
-		$this->assertSame($fp, $this->call('fingerprint', [7, $this->request(), null]), 'the same visitor is recognised');
+		$this->assertSame($fp, $this->call('fingerprint', [7, $this->request(), null, null]), 'the same visitor is recognised');
 		$this->assertStringNotContainsString('1.2.3.4', $fp);
 		$this->assertNotSame(hash('sha256', '1.2.3.4|UA'), substr($fp, 3));
 	}
 
 	public function testTheFingerprintBelongsToOneForm(): void {
-		$this->assertNotSame($this->call('fingerprint', [7, $this->request(), null]), $this->call('fingerprint', [8, $this->request(), null]));
+		$this->assertNotSame($this->call('fingerprint', [7, $this->request(), null, null]), $this->call('fingerprint', [8, $this->request(), null, null]));
 	}
 
 	public function testASignedInRespondentIsCountedPerAccountWhereverTheyAre(): void {
-		$here = $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'anna']);
-		$elsewhere = $this->call('fingerprint', [7, $this->request('198.51.100.9', 'Safari'), 'anna']);
+		$here = $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'anna', null]);
+		$elsewhere = $this->call('fingerprint', [7, $this->request('198.51.100.9', 'Safari'), 'anna', null]);
 
 		$this->assertSame($here, $elsewhere);
-		$this->assertNotSame($here, $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'bob']));
+		$this->assertNotSame($here, $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'bob', null]));
 		$this->assertStringNotContainsString('anna', $here, 'the account is not stored');
+	}
+
+	public function testABrowserIdTellsApartPeopleBehindOneAddress(): void {
+		$anna = $this->call('fingerprint', [7, $this->request(), null, str_repeat('a', 32)]);
+
+		$this->assertNotSame($anna, $this->call('fingerprint', [7, $this->request(), null, str_repeat('b', 32)]), 'same address and browser, another person');
+		$this->assertSame($anna, $this->call('fingerprint', [7, $this->request('198.51.100.9', 'Safari'), null, str_repeat('a', 32)]), 'the same browser elsewhere');
+		$this->assertNotSame($anna, $this->call('fingerprint', [8, $this->request(), null, str_repeat('a', 32)]), 'per form');
+		$this->assertSame($this->call('fingerprint', [7, $this->request(), 'anna', null]), $this->call('fingerprint', [7, $this->request(), 'anna', str_repeat('a', 32)]), 'an account counts before the browser');
 	}
 
 	// =====================================================================
@@ -785,6 +794,17 @@ class ResponseServiceTest extends TestCase {
 		$this->expectException(\RuntimeException::class);
 		$this->expectExceptionMessage('You have already submitted');
 		$this->service()->submitAnonymousWithForm(1, $form, [], $req);
+	}
+
+	public function testASubmitIsRecognisedByItsBrowsersId(): void {
+		$form = ['settings' => [], 'questions' => []];
+		$seen = $this->call('fingerprint', [1, $this->request(), null, str_repeat('a', 32)]);
+		$this->indexService->method('hasFingerprint')->willReturnCallback(fn (array $form, string $fp) => $fp === $seen);
+		$this->responsePersistence->expects($this->once())->method('appendResponsePublic')->willReturn(['ok' => true]);
+
+		$this->assertSame(['ok' => true], $this->service()->submitAnonymousWithForm(1, $form, [], $this->request(), null, null, null, null, str_repeat('b', 32)), 'a colleague behind the same address');
+		$this->expectExceptionMessage('You have already submitted');
+		$this->service()->submitAnonymousWithForm(1, $form, [], $this->request(), null, null, null, null, str_repeat('a', 32));
 	}
 
 	public function testSubmitAnonymousExpiredThrows(): void {

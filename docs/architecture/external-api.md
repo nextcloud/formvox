@@ -137,8 +137,7 @@ meanwhile does not end the pages early.
       "id": "abc123-def456",
       "submitted_at": "2026-01-27T10:30:00+00:00",
       "respondent": {
-        "type": "anonymous",
-        "fingerprint": "sha256:..."
+        "type": "anonymous"
       },
       "answers": {
         "q1": "John Doe",

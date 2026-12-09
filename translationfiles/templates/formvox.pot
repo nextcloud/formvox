@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: FormVox 1.5.0\n"
+"Project-Id-Version: FormVox 1.6.0\n"
 "Report-Msgid-Bugs-To: translations@nextcloud.com\n"
-"POT-Creation-Date: 2026-11-14 14:10+0000\n"
+"POT-Creation-Date: 2026-12-08 14:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -3556,7 +3556,7 @@ msgstr ""
 msgid "Width:"
 msgstr ""
 
-msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
+msgid "Without login, a repeat is recognized by a cookie in the browser, without one by network and browser; then colleagues on one network may count as one person. Another browser or a private window counts as another person."
 msgstr ""
 
 #. TRANSLATORS: Verb: button to edit the form together with others

@@ -164,15 +164,23 @@ Voorkom meerdere inzendingen van dezelfde persoon:
 
 | Methode | Hoe het werkt | Beperkingen |
 |---------|---------------|-------------|
-| Browser-fingerprint | Track browser/device | Kan omzeild worden |
-| Nextcloud-gebruiker | Eén per ingelogde gebruiker | Vereist login |
-| Cookie-based | Slaat inzending-cookie op | Wissbaar door gebruiker |
+| Nextcloud-gebruiker | Eén antwoord per account | Vereist login of een beperking tot bepaalde gebruikers of groepen |
+| Browser-id | Willekeurige id in de cookie `formvox_browser` | Een andere browser of een privévenster telt als een andere persoon |
+| Netwerk en browser | Adres en User-Agent, als de browser geen id heeft | Mensen achter één adres met dezelfde browserversie tellen als één persoon |
+
+### Anonieme formulieren zonder login
+
+Een formulier dat anoniem verzamelt en één antwoord per persoon toestaat, herkent een herhaling aan een willekeurige id in de cookie `formvox_browser`. FormVox zet die cookie zodra de pagina van zo'n formulier opent: 32 willekeurige hexadecimale tekens, één jaar geldig, `HttpOnly`, en via https `SameSite=None`, zodat een ingesloten formulier hem behoudt als de browser cookies van derden toestaat. De server slaat alleen een sleutel-hash van de id en het formulier op, dus antwoorden op twee formulieren zijn daarmee niet aan elkaar te koppelen.
+
+Zonder cookie, bijvoorbeeld in een ingesloten formulier als de browser cookies van derden blokkeert, herkent FormVox een herhaling aan netwerkadres en browser.
+
+Waarom deze cookie geen toestemming nodig heeft, en wat in je privacyverklaring hoort: zie [De cookie `formvox_browser`](#de-cookie-formvox_browser).
 
 ### Configuratie
 
-1. Open formulier-instellingen → Inzending
-2. Schakel **Duplicaten voorkomen** in
-3. Kies methode
+1. Open het formulier en kies **Delen**
+2. Laat onder **Reactie-instellingen** de optie **Meerdere inzendingen toestaan** uit (standaard)
+3. Zet **Inloggen vereist om te reageren** aan om per account te tellen
 
 ## Databescherming
 
@@ -195,6 +203,27 @@ Voor EU-compliance:
 2. **Toestemming** — neem een toestemmings-checkbox op indien vereist
 3. **Data-export** — gebruikers kunnen hun data opvragen
 4. **Verwijdering** — verwijder antwoorden zodra niet meer nodig
+
+### De cookie `formvox_browser`
+
+FormVox slaat deze cookie op zonder om toestemming te vragen. Dat mag alleen omdat de cookie zo beperkt wordt gebruikt.
+
+**De regel.** Informatie opslaan in een browser, of daaruit lezen, vereist toestemming. De uitzondering is opslag die "strikt noodzakelijk" is "om ervoor te zorgen dat de aanbieder van een uitdrukkelijk door de abonnee of gebruiker gevraagde dienst van de informatiemaatschappij deze dienst levert" (artikel 5, lid 3, van [Richtlijn 2002/58/EG](https://eur-lex.europa.eu/legal-content/NL/TXT/?uri=CELEX:02002L0058-20091219)). Nationale wetten zetten dit om, in Duitsland bijvoorbeeld [§ 25 lid 2 nr. 2 TDDDG](https://www.gesetze-im-internet.de/ttdsg/__25.html).
+
+**Waarom de cookie strikt noodzakelijk is:**
+- De respondent vraagt om deel te nemen aan een formulier dat één antwoord per persoon toestaat. Een herhaling onderscheiden van een nieuwe persoon hoort bij die dienst.
+- Het formulier is anoniem, dus het kan niet vragen wie iemand is. Netwerkadres en browser kunnen mensen achter één adres niet uit elkaar houden, zoals collega's in één kantoor. Een willekeurige id in de browser is het minste dat dat wel kan.
+- FormVox zet de cookie alleen waar deze controle hem nodig heeft: bij een formulier dat anoniem verzamelt en geen meerdere inzendingen toestaat. Formulieren die inloggen vereisen, beperkt zijn tot bepaalde gebruikers of groepen, of meerdere inzendingen toestaan, krijgen geen cookie, en daar leest FormVox hem ook niet.
+- De cookie bevat alleen een willekeurige id. Er staan geen antwoorden in, niets over de persoon en niets over het apparaat. FormVox gebruikt hem alleen voor deze controle. Hij gaat naar geen derde partij en dient niet voor analyse of reclame.
+- De server slaat de id nooit op. Bij elk antwoord bewaart hij een sleutel-hash van de id en het formulier. De id is niet uit de hash terug te halen, en de hash koppelt antwoorden op twee formulieren niet aan elkaar.
+- Hij is één jaar geldig, zodat een enquête die maanden loopt een herhaling nog herkent. Eén cookie dient alle formulieren, dus een browser heeft maar één id.
+- Nextcloud zet cookies voor zijn hele webroot, dus de browser stuurt deze bij elk verzoek aan de instantie mee. Alleen FormVox leest hem, en alleen bij de formulieren hierboven.
+
+**Grenzen.** Wie de cookie verwijdert, of een andere browser of een privévenster gebruikt, telt als een andere persoon. De controle houdt eerlijke respondenten bij één antwoord. Ze houdt niemand tegen die bewust twee keer wil antwoorden. In Firefox krijgt een frame op een andere site per insluitende site een eigen cookie, zodat iemand één keer via de link en één keer op elke zo'n site kan antwoorden.
+
+**Je privacyverklaring.** Toestemming is niet nodig, maar respondenten moeten wel geïnformeerd worden. De sleutel-hash die bij elk antwoord wordt opgeslagen, is een pseudoniem persoonsgegeven onder de AVG. Noem zelf de rechtsgrond daarvoor, bijvoorbeeld een gerechtvaardigd belang bij één antwoord per persoon (artikel 6, lid 1, onder f, AVG). Je kunt deze tekst aanpassen:
+
+> Als je een formulier opent dat anoniem verzamelt en één antwoord per persoon toestaat, slaan we de cookie `formvox_browser` op in je browser. Die bevat een willekeurige id en is één jaar geldig. Bij je antwoord slaan we een sleutel-hash van deze id en het formulier op, zodat het formulier kan zien of deze browser al eerder heeft geantwoord. De id is niet uit de hash terug te halen, en de hash koppelt je antwoorden op verschillende formulieren niet aan elkaar. Stuurt je browser zo'n cookie niet mee, dan slaan we in plaats daarvan een sleutel-hash van je netwerkadres en browser op. Bij antwoorden op andere anonieme formulieren slaan we een sleutel-hash van je netwerkadres en browser op, of van je account als je inlogt. De cookie is strikt noodzakelijk voor het formulier waaraan je deelneemt, daarom slaan we hem op zonder om toestemming te vragen (artikel 5, lid 3, van Richtlijn 2002/58/EG; in Duitsland § 25 lid 2 nr. 2 TDDDG).
 
 ### Data-retentie
 
