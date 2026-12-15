@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Controller;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Exception\RequestException;
 use OCA\FormVox\L10n\Translatable;
 use OCA\FormVox\Service\LicenseService;
@@ -22,6 +23,7 @@ class LicenseController extends Controller {
 		private LicenseService $licenseService,
 		private IUserSession $userSession,
 		private IGroupManager $groupManager,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct($appName, $request);
 	}
@@ -54,6 +56,10 @@ class LicenseController extends Controller {
 		$licenseKey = $this->request->getParam('licenseKey');
 		if ($licenseKey !== null) {
 			$this->licenseService->setLicenseKey((string)$licenseKey);
+			$cleared = trim((string)$licenseKey) === '';
+			$this->auditLogger->log('formvox.license_key.updated', $cleared ? 'License key was removed' : 'License key was changed', [
+				'cleared' => $cleared,
+			]);
 		}
 
 		return new DataResponse(['success' => true, 'message' => 'License settings saved']);

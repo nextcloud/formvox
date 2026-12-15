@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Integration\Security;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Controller\FormController;
 use OCA\FormVox\Controller\IntegrationController;
 use OCA\FormVox\Controller\PageController;
@@ -261,6 +262,7 @@ class FormSecretsIntegrationTest extends IntegrationTestCase {
 			Server::get(WebhookService::class),
 			Server::get(IUserSession::class),
 			Server::get(FormAccessService::class),
+			Server::get(AuditLogger::class),
 		);
 	}
 

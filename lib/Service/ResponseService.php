@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Service;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Security\FormSanitizer;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
@@ -26,6 +27,7 @@ class ResponseService {
 		private ICrypto $crypto,
 		private FormSanitizer $sanitizer,
 		private ResponseRules $rules,
+		private AuditLogger $auditLogger,
 	) {
 	}
 
@@ -112,7 +114,11 @@ class ResponseService {
 	 */
 	public function deleteAllResponses(int $fileId, File $file): void {
 		// Each deleted response's webhook follows from the background job.
-		$this->responsePersistence->deleteAll($file);
+		$removed = $this->responsePersistence->deleteAll($file);
+		$this->auditLogger->log('formvox.responses.deleted', 'All %s responses of form %s were deleted', [
+			'count' => count($removed[0]),
+			'fileId' => $fileId,
+		]);
 	}
 
 	/**

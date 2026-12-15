@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Unit\Controller;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Controller\FormController;
 use OCA\FormVox\Exception\ClientErrorException;
 use OCA\FormVox\Exception\RequestException;
@@ -60,6 +61,9 @@ class FormControllerTest extends TestCase {
 	private IShareManager $shareManager;
 	private LoggerInterface $logger;
 	private LinkPasswordPolicy $linkPasswords;
+	private AuditLogger $auditLogger;
+	/** @var list<array{string, array}> operation and parameters of each audit log entry */
+	private array $logged = [];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -78,6 +82,10 @@ class FormControllerTest extends TestCase {
 		$this->shareManager = $this->createMock(IShareManager::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
 		$this->linkPasswords = $this->createMock(LinkPasswordPolicy::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
+		$this->auditLogger->method('log')->willReturnCallback(function (string $operation, string $message, array $parameters): void {
+			$this->logged[] = [$operation, $parameters];
+		});
 
 		$this->access->method('getFile')->willReturn($this->file);
 
@@ -119,6 +127,7 @@ class FormControllerTest extends TestCase {
 			$this->passThroughIntegrationStatus(),
 			$this->logger,
 			new EnglishL10N(),
+			$this->auditLogger,
 		);
 	}
 
@@ -679,5 +688,77 @@ class FormControllerTest extends TestCase {
 
 		$this->expectExceptionMessage('/data/alice/files secret');
 		$this->controller()->searchSharees('x');
+	}
+
+	// ---- audit log ---------------------------------------------------------
+
+	public function testRotatingTheShareTokenIsAuditLoggedWithoutTheToken(): void {
+		$this->linkPolicy(true);
+		$this->formRepository->method('loadForm')->willReturn(['settings' => ['public_token' => 'OLD']]);
+		$this->shareTokenService->method('rotate')->willReturn(['public_token' => 'NEW']);
+		$this->formRepository->method('update')->willReturn(['settings' => ['public_token' => 'NEW']]);
+
+		$this->controller()->rotateShareToken(1);
+
+		$this->assertSame([['formvox.share_token.rotated', ['fileId' => 1]]], $this->logged);
+	}
+
+	public function testAFailedRotationIsNotAuditLogged(): void {
+		$this->linkPolicy(true);
+		$this->formRepository->method('loadForm')->willReturn(['settings' => []]);
+		$this->shareTokenService->method('rotate')->willThrowException(RequestException::invalid('This form has no share link to replace'));
+
+		try {
+			$this->controller()->rotateShareToken(1);
+		} catch (ClientErrorException) {
+		}
+		$this->assertSame([], $this->logged);
+	}
+
+	/**
+	 * @return array<string, array{array, array, bool, list<string>}>
+	 */
+	public static function shareLinkChanges(): array {
+		return [
+			'create a link' => [[], ['public_token' => 'new'], false, ['created']],
+			'create a link that gets a generated password' => [[], ['public_token' => 'new'], true, ['created', 'password_set']],
+			'revoke the link' => [['public_token' => 'TOK'], ['public_token' => null], false, ['revoked']],
+			'set a password' => [['public_token' => 'TOK'], ['share_password' => 'a long password'], false, ['password_set']],
+			'remove the password' => [['public_token' => 'TOK', 'share_password_hash' => 'enc:v1:pw'], ['share_password' => ''], false, ['password_removed']],
+			'keep the link' => [['public_token' => 'TOK'], ['public_token' => 'TOK'], false, []],
+			'send no password while there is none' => [['public_token' => 'TOK'], ['share_password' => null], false, []],
+			'change only the expiry' => [['public_token' => 'TOK'], ['share_expires_at' => '2030-01-01T00:00:00Z'], false, []],
+		];
+	}
+
+	/**
+	 * @dataProvider shareLinkChanges
+	 */
+	public function testShareLinkChangesAreAuditLoggedOncePerAction(array $stored, array $incoming, bool $enforced, array $actions): void {
+		$this->storedSettings($stored);
+		$this->access->method('allows')->willReturn(true);
+		$this->linkPolicy(true);
+		$this->linkPasswords->method('isEnforced')->willReturn($enforced);
+		$this->linkPasswords->method('generate')->willReturn('Gen-Pass-123');
+		$this->shareTokenService->method('resolveTokenForUpdate')->willReturnArgument(0);
+		$this->formRepository->method('update')->willReturn(['settings' => []]);
+
+		$this->controller()->update(1, settings: $incoming);
+
+		$this->assertSame(array_map(fn (string $action) => ['formvox.share_link.updated', ['fileId' => 1, 'action' => $action]], $actions), $this->logged);
+	}
+
+	public function testAShareLinkChangeThatIsNotSavedIsNotAuditLogged(): void {
+		$this->storedSettings([]);
+		$this->access->method('allows')->willReturn(true);
+		$this->linkPolicy(true);
+		$this->shareTokenService->method('resolveTokenForUpdate')->willReturnArgument(0);
+		$this->formRepository->method('update')->willThrowException(new \RuntimeException('conflict'));
+
+		try {
+			$this->controller()->update(1, settings: ['public_token' => 'new']);
+		} catch (\RuntimeException) {
+		}
+		$this->assertSame([], $this->logged);
 	}
 }

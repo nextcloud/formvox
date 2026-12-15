@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\FormVox\Controller;
 
 use OCA\FormVox\AppInfo\Application;
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Exception\RequestException;
 use OCA\FormVox\L10n\Translatable;
 use OCA\FormVox\Security\FormAccessDeniedException;
@@ -55,6 +56,7 @@ class FormController extends Controller {
 		private IntegrationStatus $integrations,
 		private LoggerInterface $logger,
 		private IL10N $l,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -196,6 +198,7 @@ class FormController extends Controller {
 		}
 
 		$generatedPassword = null;
+		$linkActions = [];
 		if (isset($data['settings'])) {
 			$file = $this->access->getFile($fileId);
 			// Read like every form: a save in progress is waited for, and a form that stays unreadable fails this
@@ -208,6 +211,7 @@ class FormController extends Controller {
 				// Nextcloud's password policy has worded it in the user's language already.
 				throw RequestException::invalid($refusal);
 			}
+			$linkActions = self::linkActions($data['settings'], $currentSettings);
 
 			// The share token is server-owned (#135).
 			$resolvedSettings = $this->shareTokenService->resolveTokenForUpdate(
@@ -225,7 +229,14 @@ class FormController extends Controller {
 		$expected = FormRevision::fromIfMatch($this->request->getHeader('If-Match'));
 		// Which save this is, so an editor whose answer got lost can tell whether it landed (review of 3b-4d).
 		$saveId = FormRevision::saveId($this->request->getHeader('X-FormVox-Save-Id'));
-		$result = ['form' => $this->forCurrentUser($fileId, $this->formRepository->update($fileId, $data, $expected, $saveId))];
+		$saved = $this->formRepository->update($fileId, $data, $expected, $saveId);
+		foreach ($linkActions as $action) {
+			$this->auditLogger->log('formvox.share_link.updated', self::LINK_ACTION_MESSAGES[$action], [
+				'fileId' => $fileId,
+				'action' => $action,
+			]);
+		}
+		$result = ['form' => $this->forCurrentUser($fileId, $saved)];
 		if ($generatedPassword !== null) {
 			// Shown once, like the generated password in Nextcloud's own share dialog.
 			$result['generatedSharePassword'] = $generatedPassword;
@@ -294,8 +305,12 @@ class FormController extends Controller {
 		$form = $this->formRepository->loadForm($fileId);
 
 		$settings = $this->shareTokenService->rotate($form['settings'] ?? []);
+		$saved = $this->formRepository->update($fileId, ['settings' => $settings]);
+		$this->auditLogger->log('formvox.share_token.rotated', 'Share link of form %s was replaced by a new one', [
+			'fileId' => $fileId,
+		]);
 
-		return new DataResponse(['form' => $this->forCurrentUser($fileId, $this->formRepository->update($fileId, ['settings' => $settings]))]);
+		return new DataResponse(['form' => $this->forCurrentUser($fileId, $saved)]);
 	}
 
 	/**
@@ -306,11 +321,10 @@ class FormController extends Controller {
 	 * @throws FormAccessDeniedException
 	 */
 	private function requireSharingRightsForChanges(File $file, array $incoming, array $current): void {
-		$hasLink = self::hasLink($current);
-		$creating = !$hasLink && self::asksForLink($incoming);
-		$revoking = $hasLink && self::revokesLink($incoming);
-		$password = array_key_exists('share_password', $incoming)
-			&& (self::isPassword($incoming['share_password']) || !empty($current['share_password_hash']));
+		$actions = self::linkActions($incoming, $current);
+		$creating = in_array('created', $actions, true);
+		$revoking = in_array('revoked', $actions, true);
+		$password = in_array('password_set', $actions, true) || in_array('password_removed', $actions, true);
 		$dates = false;
 		foreach (['share_expires_at', 'share_starts_at'] as $key) {
 			$dates = $dates || (array_key_exists($key, $incoming) && $incoming[$key] !== ($current[$key] ?? null));
@@ -352,6 +366,36 @@ class FormController extends Controller {
 			return 'A password is required for public links';
 		}
 		return null;
+	}
+
+	private const LINK_ACTION_MESSAGES = [
+		'created' => 'A public link was created for form %s',
+		'revoked' => 'The public link of form %s was revoked',
+		'password_set' => 'A password was set on the public link of form %s',
+		'password_removed' => 'The password of the public link of form %s was removed',
+	];
+
+	/**
+	 * What a save does to the public link: created, revoked, password_set, password_removed.
+	 *
+	 * @return list<string>
+	 */
+	private static function linkActions(array $incoming, array $current): array {
+		$hasLink = self::hasLink($current);
+		$sentPassword = array_key_exists('share_password', $incoming);
+		$actions = [];
+		if (!$hasLink && self::asksForLink($incoming)) {
+			$actions[] = 'created';
+		}
+		if ($hasLink && self::revokesLink($incoming)) {
+			$actions[] = 'revoked';
+		}
+		if ($sentPassword && self::isPassword($incoming['share_password'])) {
+			$actions[] = 'password_set';
+		} elseif ($sentPassword && !empty($current['share_password_hash'])) {
+			$actions[] = 'password_removed';
+		}
+		return $actions;
 	}
 
 	private static function hasLink(array $settings): bool {
