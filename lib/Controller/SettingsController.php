@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\FormVox\Controller;
 
 use OCA\FormVox\AppInfo\Application;
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Exception\RequestException;
 use OCA\FormVox\L10n\Translatable;
 use OCA\FormVox\Pdf\PdfMailPolicy;
@@ -28,6 +29,7 @@ class SettingsController extends Controller {
 		private TemplateService $templateService,
 		private PdfMailPolicy $pdfMailPolicy,
 		private IL10N $l,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -77,6 +79,9 @@ class SettingsController extends Controller {
 	 */
 	public function saveEmbed(string $allowedDomains): DataResponse {
 		$this->config->setAppValue(Application::APP_ID, 'embed_allowed_domains', $allowedDomains);
+		$this->auditLogger->log('formvox.embed_domains.updated', 'Domains allowed to embed forms were set to %s', [
+			'allowedDomains' => implode(',', preg_split('/[\s,]+/', $allowedDomains, -1, PREG_SPLIT_NO_EMPTY) ?: []),
+		]);
 
 		return new DataResponse([
 			'success' => true,
@@ -169,9 +174,18 @@ class SettingsController extends Controller {
 		$this->msFormsAuthService->setClientId($clientId);
 		$this->msFormsAuthService->setTenantId($tenantId);
 
+		$secretChanged = false;
 		if ($clientSecret !== null && $clientSecret !== '') {
 			$this->msFormsAuthService->setClientSecret($clientSecret);
+			$secretChanged = true;
 		}
+		$this->auditLogger->log('formvox.ms_forms_config.updated', $secretChanged
+			? 'Microsoft Forms import was set to client %s in tenant %s with a new client secret'
+			: 'Microsoft Forms import was set to client %s in tenant %s', [
+				'clientId' => $clientId,
+				'tenantId' => $tenantId,
+				'secretChanged' => $secretChanged,
+			]);
 
 		return new DataResponse([
 			'success' => true,

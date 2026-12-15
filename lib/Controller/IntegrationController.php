@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\FormVox\Controller;
 
 use OCA\FormVox\AppInfo\Application;
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Security\FormAccessDeniedException;
 use OCA\FormVox\Security\FormPermission;
 use OCA\FormVox\Security\RequireFormPermission;
@@ -31,6 +32,7 @@ class IntegrationController extends Controller {
 		private WebhookService $webhookService,
 		private IUserSession $userSession,
 		private FormAccessService $access,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -51,6 +53,12 @@ class IntegrationController extends Controller {
 			$settings['api_keys'] = array_merge($settings['api_keys'] ?? [], [$key]);
 			return $settings;
 		});
+		$this->auditLogger->log('formvox.api_key.created', 'API key %s (%s) with permissions %s was created for form %s', [
+			'keyId' => $keyData['id'],
+			'name' => $name,
+			'permissions' => implode(',', $permissions),
+			'fileId' => $fileId,
+		]);
 
 		// The plain key is only ever shown in this response.
 		return new DataResponse([
@@ -65,10 +73,14 @@ class IntegrationController extends Controller {
 	#[NoAdminRequired]
 	#[RequireFormPermission(FormPermission::MANAGE_SHARING)]
 	public function deleteApiKey(int $fileId, string $keyId): DataResponse {
-		$found = $this->removeById($fileId, 'api_keys', $keyId);
-		return $found
-			? new DataResponse(['success' => true])
-			: new DataResponse(['error' => 'API key not found'], Http::STATUS_NOT_FOUND);
+		if (!$this->removeById($fileId, 'api_keys', $keyId)) {
+			return new DataResponse(['error' => 'API key not found'], Http::STATUS_NOT_FOUND);
+		}
+		$this->auditLogger->log('formvox.api_key.deleted', 'API key %s of form %s was deleted', [
+			'keyId' => $keyId,
+			'fileId' => $fileId,
+		]);
+		return new DataResponse(['success' => true]);
 	}
 
 	#[NoAdminRequired]
@@ -102,6 +114,11 @@ class IntegrationController extends Controller {
 			$settings['webhooks'] = array_merge($settings['webhooks'] ?? [], [$webhook]);
 			return $settings;
 		});
+		$this->auditLogger->log('formvox.webhook.created', 'Webhook %s to host %s was created for form %s', [
+			'webhookId' => $webhookId,
+			'urlHost' => self::host($url),
+			'fileId' => $fileId,
+		]);
 
 		// The secret is only ever shown in this response.
 		return new DataResponse([
@@ -131,7 +148,8 @@ class IntegrationController extends Controller {
 		$uid = $this->userSession->getUser()?->getUID() ?? '';
 		$changes = array_filter(['url' => $url, 'name' => $name, 'events' => $events, 'enabled' => $enabled], fn ($v) => $v !== null);
 		$newSecret = null;
-		$found = $this->formRepository->mutateSettings($fileId, function (array $settings) use ($fileId, $webhookId, $changes, $uid, &$newSecret): ?array {
+		$updated = null;
+		$found = $this->formRepository->mutateSettings($fileId, function (array $settings) use ($fileId, $webhookId, $changes, $uid, &$newSecret, &$updated): ?array {
 			foreach ($settings['webhooks'] ?? [] as $i => $webhook) {
 				if (($webhook['id'] ?? '') !== $webhookId) {
 					continue;
@@ -146,12 +164,26 @@ class IntegrationController extends Controller {
 					$changes['created_by'] = $uid;
 				}
 				$settings['webhooks'][$i] = array_merge($webhook, $changes);
+				if ($newSecret !== null || (isset($changes['enabled']) && $changes['enabled'] !== ($webhook['enabled'] ?? true))) {
+					$updated = $settings['webhooks'][$i];
+				}
 				return $settings;
 			}
 			return null;
 		});
 		if (!$found) {
 			return new DataResponse(['error' => 'Webhook not found'], Http::STATUS_NOT_FOUND);
+		}
+		if ($updated !== null) {
+			$enabledNow = (bool)($updated['enabled'] ?? true);
+			$this->auditLogger->log('formvox.webhook.updated', $enabledNow
+				? 'Webhook %s of form %s to host %s was changed and is enabled'
+				: 'Webhook %s of form %s to host %s was changed and is disabled', [
+					'webhookId' => $webhookId,
+					'fileId' => $fileId,
+					'urlHost' => self::host((string)($updated['url'] ?? '')),
+					'enabled' => $enabledNow,
+				]);
 		}
 		if ($newSecret === null) {
 			return new DataResponse(['success' => true]);
@@ -167,10 +199,22 @@ class IntegrationController extends Controller {
 	#[NoAdminRequired]
 	#[RequireFormPermission(FormPermission::MANAGE_SHARING)]
 	public function deleteWebhook(int $fileId, string $webhookId): DataResponse {
-		$found = $this->removeById($fileId, 'webhooks', $webhookId);
-		return $found
-			? new DataResponse(['success' => true])
-			: new DataResponse(['error' => 'Webhook not found'], Http::STATUS_NOT_FOUND);
+		if (!$this->removeById($fileId, 'webhooks', $webhookId)) {
+			return new DataResponse(['error' => 'Webhook not found'], Http::STATUS_NOT_FOUND);
+		}
+		$this->auditLogger->log('formvox.webhook.deleted', 'Webhook %s of form %s was deleted', [
+			'webhookId' => $webhookId,
+			'fileId' => $fileId,
+		]);
+		return new DataResponse(['success' => true]);
+	}
+
+	/**
+	 * The host of a webhook URL, or '' when it has none.
+	 */
+	private static function host(string $url): string {
+		$host = parse_url($url, PHP_URL_HOST);
+		return is_string($host) ? $host : '';
 	}
 
 	/**

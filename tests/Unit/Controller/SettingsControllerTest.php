@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Unit\Controller;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Controller\SettingsController;
 use OCA\FormVox\Pdf\PdfMailPolicy;
 use OCA\FormVox\Service\AiFormGeneratorService;
@@ -17,22 +18,30 @@ use PHPUnit\Framework\TestCase;
 class SettingsControllerTest extends TestCase {
 	/** @var array<string, string> */
 	private array $saved = [];
+	/** @var list<array{string, array}> operation and parameters of each audit log entry */
+	private array $logged = [];
+	private ?MicrosoftFormsAuthService $msForms = null;
 
-	private function controller(bool $shared): SettingsController {
+	private function controller(bool $shared = false): SettingsController {
 		$config = $this->createMock(IConfig::class);
 		$config->method('setAppValue')->willReturnCallback(function (string $app, string $key, string $value): void {
 			$this->saved[$key] = $value;
 		});
 		$policy = $this->createMock(PdfMailPolicy::class);
 		$policy->method('sharedCache')->willReturn($shared);
+		$auditLogger = $this->createMock(AuditLogger::class);
+		$auditLogger->method('log')->willReturnCallback(function (string $operation, string $message, array $parameters): void {
+			$this->logged[] = [$operation, $parameters];
+		});
 		return new SettingsController(
 			$this->createMock(IRequest::class),
 			$config,
-			$this->createMock(MicrosoftFormsAuthService::class),
+			$this->msForms ?? $this->createMock(MicrosoftFormsAuthService::class),
 			$this->createMock(AiFormGeneratorService::class),
 			$this->createMock(TemplateService::class),
 			$policy,
 			new EnglishL10N(),
+			$auditLogger,
 		);
 	}
 
@@ -48,5 +57,29 @@ class SettingsControllerTest extends TestCase {
 
 		$this->assertSame(['anonymous' => false], $response->getData());
 		$this->assertSame('0', $this->saved[PdfMailPolicy::ANONYMOUS_SETTING]);
+	}
+
+	public function testSavingTheEmbedDomainsIsAuditLoggedCommaJoined(): void {
+		$this->controller()->saveEmbed("a.example.com, b.example.com\nc.example.com");
+
+		$this->assertSame([['formvox.embed_domains.updated', ['allowedDomains' => 'a.example.com,b.example.com,c.example.com']]], $this->logged);
+	}
+
+	public function testSavingMicrosoftFormsWithANewSecretIsAuditLoggedWithoutIt(): void {
+		$this->msForms = $this->createMock(MicrosoftFormsAuthService::class);
+		$this->msForms->expects($this->once())->method('setClientSecret')->with('s3cret');
+
+		$this->controller()->saveMsForms('client', 'tenant', 's3cret');
+
+		$this->assertSame([['formvox.ms_forms_config.updated', ['clientId' => 'client', 'tenantId' => 'tenant', 'secretChanged' => true]]], $this->logged);
+	}
+
+	public function testSavingMicrosoftFormsWithoutASecretKeepsIt(): void {
+		$this->msForms = $this->createMock(MicrosoftFormsAuthService::class);
+		$this->msForms->expects($this->never())->method('setClientSecret');
+
+		$this->controller()->saveMsForms('client', 'common', '');
+
+		$this->assertSame([['formvox.ms_forms_config.updated', ['clientId' => 'client', 'tenantId' => 'common', 'secretChanged' => false]]], $this->logged);
 	}
 }

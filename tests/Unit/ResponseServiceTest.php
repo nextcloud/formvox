@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Unit;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Service\AnswerValidator;
 use OCA\FormVox\Service\FormFileLocator;
@@ -43,6 +44,7 @@ class ResponseServiceTest extends TestCase {
 	private IURLGenerator $urlGenerator;
 	private IL10N $l;
 	private LoggerInterface $logger;
+	private AuditLogger $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -53,6 +55,7 @@ class ResponseServiceTest extends TestCase {
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->l = $this->createMock(IL10N::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 
 		// As for a form file: its responses, and what was submitted, are in the form as read.
 		$this->formRepository->method('eachResponse')->willReturnCallback(fn (int $fileId, array $form) => array_values(array_filter($form['responses'] ?? [], 'is_array')));
@@ -83,7 +86,8 @@ class ResponseServiceTest extends TestCase {
 			new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()),
 			new ReversibleCrypto(),
 			new FormSanitizer(),
-			new ResponseRules(new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()), $this->indexService)
+			new ResponseRules(new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()), $this->indexService),
+			$this->auditLogger
 		);
 	}
 
@@ -972,6 +976,32 @@ class ResponseServiceTest extends TestCase {
 		$this->responsePersistence->expects($this->once())->method('deleteAll')->with($file)->willReturn([[], []]);
 
 		$this->service()->deleteResponse(7, $file, 'r1');
+		$this->service()->deleteAllResponses(7, $file);
+	}
+
+	public function testDeletingAllResponsesWritesTheAuditLogWithTheCount(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('deleteAll')->willReturn([[['id' => 'r1'], ['id' => 'r2']], []]);
+		$this->auditLogger->expects($this->once())->method('log')
+			->with('formvox.responses.deleted', $this->anything(), ['count' => 2, 'fileId' => 7]);
+
+		$this->service()->deleteAllResponses(7, $file);
+	}
+
+	public function testDeletingOneResponseWritesNoAuditLog(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('delete')->willReturn([['id' => 'r1'], []]);
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->service()->deleteResponse(7, $file, 'r1');
+	}
+
+	public function testAFailedDeleteOfAllResponsesWritesNoAuditLog(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('deleteAll')->willThrowException(new \RuntimeException('locked'));
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(\RuntimeException::class);
 		$this->service()->deleteAllResponses(7, $file);
 	}
 }

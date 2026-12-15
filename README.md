@@ -206,6 +206,25 @@ FormVox includes optional anonymous telemetry to help improve the app. This can 
 - User names or email addresses
 - Your actual server URL
 
+## Audit log
+
+FormVox writes the following entries to the admin audit log (app `admin_audit`); the operation id is passed on Nextcloud 36 and later.
+
+| Operation | When it is written |
+|-----------|--------------------|
+| `formvox.responses.deleted` | All responses of a form were deleted |
+| `formvox.api_key.created` | An API key was created for a form |
+| `formvox.api_key.deleted` | An API key of a form was deleted |
+| `formvox.webhook.created` | A webhook was created for a form |
+| `formvox.webhook.updated` | A webhook's URL changed or it was enabled or disabled |
+| `formvox.webhook.deleted` | A webhook of a form was deleted |
+| `formvox.share_token.rotated` | A form's share link was replaced by a new one |
+| `formvox.share_link.updated` | A form's share link was created or revoked, or its password set or removed |
+| `formvox.ms_forms_config.updated` | The Microsoft Forms import settings were saved |
+| `formvox.embed_domains.updated` | The domains allowed to embed forms were saved |
+| `formvox.telemetry.updated` | Telemetry was turned on or off |
+| `formvox.license_key.updated` | The license key was changed or removed |
+
 ## License
 
 AGPL-3.0 - See [LICENSE](LICENSE) for details.
