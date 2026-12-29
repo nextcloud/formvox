@@ -19,7 +19,7 @@
             <span class="key-permissions">{{ formatPermissions(key.permissions) }}</span>
             <span v-if="inactiveReason(key)" class="integration-inactive">{{ inactiveReason(key) }}</span>
           </div>
-          <NcButton v-if="canManage" type="tertiary" @click="deleteApiKey(key.id)">
+          <NcButton v-if="canManage" variant="tertiary" @click="deleteApiKey(key.id)">
             <template #icon>
               <DeleteIcon :size="18" />
             </template>
@@ -33,7 +33,7 @@
           <p>{{ t('formvox', 'This is the only time you will see the full key. Copy it and store it securely.') }}</p>
           <div class="key-value">
             <code>{{ newApiKey.key }}</code>
-            <NcButton type="tertiary" @click="copyApiKey">
+            <NcButton variant="tertiary" @click="copyApiKey">
               <template #icon>
                 <CopyIcon :size="18" />
               </template>
@@ -86,7 +86,7 @@
             </NcCheckboxRadioSwitch>
           </div>
         </div>
-        <NcButton type="primary" @click="createApiKey" :disabled="!newKeyName || creatingKey">
+        <NcButton variant="primary" @click="createApiKey" :disabled="!newKeyName || creatingKey">
           <!-- TRANSLATORS: Button text while something is being created; keep it short -->
           {{ creatingKey ? t('formvox', 'Creating …') : t('formvox', 'Create API key') }}
         </NcButton>
@@ -118,7 +118,7 @@
               :disabled="!canManage"
               @update:model-value="toggleWebhook(webhook.id, $event)"
             />
-            <NcButton v-if="canManage" type="tertiary" @click="deleteWebhook(webhook.id)">
+            <NcButton v-if="canManage" variant="tertiary" @click="deleteWebhook(webhook.id)">
               <template #icon>
                 <DeleteIcon :size="18" />
               </template>
@@ -133,7 +133,7 @@
           <p>{{ t('formvox', 'Use this secret to verify webhook signatures. It will not be shown again.') }}</p>
           <div class="key-value">
             <code>{{ newWebhookSecret }}</code>
-            <NcButton type="tertiary" @click="copyWebhookSecret">
+            <NcButton variant="tertiary" @click="copyWebhookSecret">
               <template #icon>
                 <CopyIcon :size="18" />
               </template>
@@ -181,7 +181,7 @@
             </NcCheckboxRadioSwitch>
           </div>
         </div>
-        <NcButton type="primary" @click="createWebhook" :disabled="!newWebhookUrl || creatingWebhook">
+        <NcButton variant="primary" @click="createWebhook" :disabled="!newWebhookUrl || creatingWebhook">
           <template v-if="creatingWebhook">{{ t('formvox', 'Creating …') }}</template>
           <!-- TRANSLATORS: Verb: button -->
           <template v-else>{{ t('formvox', 'Create webhook') }}</template>
@@ -730,6 +730,8 @@ export default {
   .api-docs {
     .endpoint {
       display: flex;
+      // On a phone the description goes below and a long path breaks, instead of the dialog scrolling sideways.
+      flex-wrap: wrap;
       align-items: center;
       gap: 8px;
       padding: 8px 0;
@@ -768,6 +770,7 @@ export default {
         background: var(--color-background-dark);
         padding: 4px 8px;
         border-radius: 3px;
+        overflow-wrap: anywhere;
       }
 
       .desc {

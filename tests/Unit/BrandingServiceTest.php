@@ -73,10 +73,8 @@ class BrandingServiceTest extends TestCase {
 		$this->assertSame('Thank you!', $result['layout']['thankYou'][0]['settings']['text']);
 		$this->assertSame('default-thankyou-text', $result['layout']['thankYou'][1]['id']);
 
-		// Default global styles.
+		// Default global styles: no colours, so the instance theme shows (#165).
 		$this->assertSame([
-			'primaryColor' => '#0082c9',
-			'backgroundColor' => '#ffffff',
 			'fontFamily' => 'default',
 		], $result['globalStyles']);
 	}

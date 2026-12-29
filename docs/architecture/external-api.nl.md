@@ -87,6 +87,21 @@ stoppen.
 `PUT` vervangt alle antwoorden van een antwoord: een antwoord dat je weglaat, verdwijnt. Stuur dus elk antwoord mee dat
 moet blijven. Het antwoord krijgt een nieuwe PDF, die de webhook `response.updated` noemt.
 
+Eén uitzondering: een oud e-mailveld dat het formulier niet meer vraagt, in het formulier en het schema gemarkeerd als
+`deprecated` en niet verplicht, houdt zijn antwoord als je het weglaat. Stuur het mee om het adres te verbeteren, of
+leeg of `null` om het te wissen. Een gewijzigd adres wordt gecontroleerd zoals het formulier dat doet; het opgeslagen
+adres, ongewijzigd teruggestuurd, wordt genomen zoals het is. Een nieuw antwoord (`POST`) krijgt er geen antwoord in. Zo
+gaat het ook met het e-mailveld van een formulier dat vastlegt wie antwoordde, met de bevestigingsmail aan: de
+bevestiging gaat naar het adres van het account van de invuller.
+
+Dat adres wissen, en verder niets, werkt ook als het formulier gesloten is of nog niet open: stuur elk ander antwoord
+precies zo terug als je het las, ook een antwoord met een bestand. Elke andere wijziging geeft `410` met reden
+`form_closed` op een gesloten formulier, en `403` met reden `form_not_open` op een formulier dat nog niet open is. Een
+antwoord met een bestand dat er niet meer is, geeft `400` met reden `invalid_answer`, ook als je het terugstuurt zoals
+je het las. De antwoorden worden gecontroleerd vóór de datums van het formulier: een verplichte vraag leegmaken geeft
+`400` met reden `invalid_answer`, ook op een gesloten formulier. Het e-mailveld dat FormVox voor de bevestiging
+toevoegt, is niet verplicht op een formulier dat anoniem verzamelt.
+
 De PDF-route geeft `application/pdf`: het antwoord zoals de invuller het formulier zag, alleen met de vragen die hij te
 zien kreeg. De PDF wordt één keer gemaakt en bewaard: hetzelfde document als bij de bevestigingsmail en als in de webhook.
 
@@ -113,7 +128,10 @@ reageren), bijvoorbeeld `{"error": "Invalid API key", "reason": "invalid_api_key
 | 401 | `missing_api_key` | Geen header `X-FormVox-API-Key` |
 | 401 | `invalid_api_key` | De key klopt niet, of de maker ervan mag dit in Nextcloud niet meer met het formulier |
 | 403 | `key_permission` | De key mist de permissie; `permission` noemt hem |
+| 403 | `form_not_open` | Het formulier is nog niet open: het neemt geen nieuw of gewijzigd antwoord aan, behalve het wissen van een oud adres (zie `PUT`); `opensAt` zegt wanneer het opengaat |
 | 404 | `not_found` | Dat formulier of antwoord bestaat niet |
+| 409 | `form_full` | Het formulier heeft zoveel antwoorden als de eigenaar toestaat: het neemt geen nieuw antwoord aan; `error` is de eigen tekst van de eigenaar als die er een schreef |
+| 410 | `form_closed` | Het formulier is gesloten: het neemt geen nieuw of gewijzigd antwoord aan, behalve het wissen van een oud adres (zie `PUT`) |
 | 422 | `broken_form` | Het bestand is geen FormVox-formulier |
 | 429 | | Te veel verzoeken (zie Limieten) |
 | 500 | `internal_error` | De server faalde; met `requestId` vindt je beheerder het in het Nextcloud-log |
@@ -141,8 +159,8 @@ Het blok `form` in de payload noemt het formulier met `fileId`, het id waarmee d
 Bij `response.created` en `response.updated` zegt `data` ook welke antwoorden van toepassing waren: `applicable_answers`
 bevat de antwoorden op de vragen die de invuller te zien kreeg (een deel van `answers`, in dezelfde vorm) en
 `not_applicable` de ids van de vragen die niet van toepassing waren, verborgen door een voorwaarde, in een verborgen
-sectie of op een pagina die de routering oversloeg. `answers` blijft zoals het is opgeslagen. De externe API geeft
-dezelfde twee velden bij een los antwoord en in de lijst.
+sectie of op een pagina die de routering oversloeg. Een veld gemarkeerd als `deprecated` staat er niet in. `answers`
+blijft zoals het is opgeslagen. De externe API geeft dezelfde twee velden bij een los antwoord en in de lijst.
 
 ### PDF in de webhook
 

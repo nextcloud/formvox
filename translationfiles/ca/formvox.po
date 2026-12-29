@@ -44,6 +44,9 @@ msgstr "{name} (creador)"
 msgid "{name} (you)"
 msgstr "{name} (vós)"
 
+msgid "{name} added"
+msgstr "S'ha afegit {name}"
+
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr "{name} ja no pot obrir aquest formulari i no rep notificacions."
 
@@ -70,6 +73,15 @@ msgstr "%d respostes no s'han importat: no hi ha prou espai d'emmagatzematge"
 
 msgid "+ Add condition"
 msgstr "+ Afegeix una condició"
+
+msgid "A confirmation will be sent to the email address of your account."
+msgstr "S'enviarà una confirmació a l'adreça de correu electrònic del vostre compte."
+
+msgid "A confirmation will be sent to the email address you enter."
+msgstr "S'enviarà una confirmació a l'adreça de correu electrònic que introduïu."
+
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
+msgstr "S'enviarà una confirmació a l'adreça de correu electrònic que introduïu. Deixeu-la buida si no en voleu cap."
 
 msgid "A form can have at most %s questions"
 msgstr "Un formulari pot tenir com a màxim %s preguntes"
@@ -262,6 +274,9 @@ msgstr "S'han suprimit totes les respostes"
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
 msgstr "Permet que la IA afegeixi lògica condicional (showIf) a les preguntes generades"
+
+msgid "Allow loading external images (loosens Content Security Policy)"
+msgstr "Permet carregar imatges externes (flexibilitza la Content Security Policy)"
 
 msgid "Allow multiple files"
 msgstr "Permet diversos fitxers"
@@ -583,6 +598,12 @@ msgstr "S'ha copiat!"
 
 msgid "Copy"
 msgstr "Copia"
+
+msgid "Copy embed code"
+msgstr "Copia el codi d'incrustació"
+
+msgid "Copy link"
+msgstr "Copia l'enllaç"
 
 msgid "Copy the Application (client) ID and the client secret value below"
 msgstr "Copieu l'ID d'aplicació (client) i el valor del secret de client de sota"
@@ -991,6 +1012,9 @@ msgstr "Opcions d'exportació"
 
 msgid "Export PDFs (ZIP)"
 msgstr "Exporta els PDF (ZIP)"
+
+msgid "External images"
+msgstr "Imatges externes"
 
 msgid "Extremely likely"
 msgstr "Extremadament probable"
@@ -1499,6 +1523,9 @@ msgstr "més petit que"
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr "Permet que FormVox utilitzi la IA integrada del Nextcloud (TaskProcessing) per generar formularis a partir d'una descripció o d'un document penjat."
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr "Permet que les descripcions dels formularis mostrin imatges allotjades en altres llocs web. L'editor de formularis i la pàgina pública del formulari poden carregar llavors imatges de qualsevol adreça HTTPS. Les imatges penjades a FormVox funcionen igualment."
+
 msgid "Letters and numbers"
 msgstr "Lletres i nombres"
 
@@ -1628,11 +1655,23 @@ msgstr "Nombre mínim de seleccions"
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr "Falta la clau de l'API. Proporcioneu la capçalera X-FormVox-API-Key."
 
+msgid "Move down"
+msgstr "Mou avall"
+
 msgid "Move to \"{section}\""
 msgstr "Mou a «{section}»"
 
 msgid "Move to {page}"
 msgstr "Mou a {page}"
+
+msgid "Move to bottom"
+msgstr "Mou al final"
+
+msgid "Move to top"
+msgstr "Mou al principi"
+
+msgid "Move up"
+msgstr "Mou amunt"
 
 msgid "Multi-line text area for longer responses"
 msgstr "Àrea de text de múltiples línies per a respostes més llargues"
@@ -1804,6 +1843,9 @@ msgstr "Desactivat, no es crea cap PDF per a aquest formulari: ni per a l'API, n
 
 msgid "On external servers"
 msgstr "En servidors externs"
+
+msgid "One answer per account. Who gave which answer stays anonymous."
+msgstr "Una resposta per compte. Qui ha donat cada resposta continua sent anònim."
 
 msgid "Only an administrator can do this."
 msgstr "Només un administrador ho pot fer."
@@ -2135,6 +2177,9 @@ msgstr "Torna a carregar"
 msgid "Remove"
 msgstr "Elimina"
 
+msgid "Remove {name}"
+msgstr "Elimina {name}"
+
 msgid "Remove file {name}"
 msgstr "Elimina el fitxer {name}"
 
@@ -2188,6 +2233,9 @@ msgstr "Tipus d'enquestat"
 
 msgid "Respondent:"
 msgstr "Enquestat:"
+
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
+msgstr "Les persones enquestades reben la confirmació a l'adreça que hi introdueixen; si la deixen buida, no se n'envia cap."
 
 msgid "Response %s"
 msgstr "Resposta %s"
@@ -2333,6 +2381,9 @@ msgstr "Seleccioneu la pregunta …"
 msgid "Select value …"
 msgstr "Seleccioneu el valor …"
 
+msgid "Send another answer"
+msgstr "Envia una altra resposta"
+
 msgid "Send report now"
 msgstr "Envia l'informe ara"
 
@@ -2341,6 +2392,9 @@ msgstr "S'està enviant …"
 
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
 msgstr "Enviar el PDF a les persones enquestades anònimes necessita una memòria cau compartida (Redis o Memcached) per a mantenir-ne els límits, de manera que no es pot activar."
+
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+msgstr "S'envia només si l'administració ho permet, o si una persona enquestada amb sessió iniciada introdueix l'adreça del seu propi compte."
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
 msgstr "S'envia a les persones enquestades amb sessió iniciada a l'adreça de correu del seu compte. Les persones anònimes només el reben si l'administració ho permet."
@@ -3011,6 +3065,9 @@ msgstr "Quines eines de formularis heu utilitzat abans?"
 msgid "Width:"
 msgstr "Amplada:"
 
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
+msgstr "Sense iniciar la sessió, només el navegador recorda que ja s'ha respost, i la persona enquestada pot enviar igualment una altra resposta. Per tenir una sola resposta per persona, activeu «Cal iniciar la sessió per respondre»."
+
 msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
 msgstr "Sense iniciar la sessió, una repetició es reconeix per la xarxa i el navegador; companys d'una mateixa xarxa poden semblar una sola persona."
 
@@ -3062,6 +3119,9 @@ msgstr "No teniu permís per enviar aquest formulari"
 msgid "You do not have permission to upload files to this form"
 msgstr "No teniu permís per pujar fitxers a aquest formulari"
 
+msgid "You have already filled in this form in this browser."
+msgstr "Ja heu emplenat aquest formulari en aquest navegador."
+
 msgid "You have already submitted a response to this form"
 msgstr "Ja heu enviat una resposta a aquest formulari"
 
@@ -3071,14 +3131,8 @@ msgstr "Encara no teniu cap formulari. Creeu-ne un primer."
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr "Teniu accés només de lectura a aquest formulari. Poseu-vos en contacte amb el propietari per sol·licitar permisos d'edició."
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr "El vostre compte no té adreça de correu electrònic, així que no es pot enviar cap confirmació."
-
 msgid "Your actual server URL"
 msgstr "L'URL real del vostre servidor"
-
-msgid "Your confirmation goes to {email}."
-msgstr "La confirmació s'enviarà a {email}."
 
 msgid "Your email address"
 msgstr "La vostra adreça de correu electrònic"

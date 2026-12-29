@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { translate, translatePlural } from '@nextcloud/l10n';
 import '@nextcloud/dialogs/style.css';
+import './styles/menus.css';
 import Results from './views/Results.vue';
 import { loadState } from '@nextcloud/initial-state';
 

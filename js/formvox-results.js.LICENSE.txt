@@ -1,14 +1,14 @@
 /*!
- * @kurkle/color v0.3.4
+ * @kurkle/color v0.6.6
  * https://github.com/kurkle/color#readme
- * (c) 2024 Jukka Kurkela
+ * (c) 2026 Jukka Kurkela
  * Released under the MIT License
  */
 
 /*!
- * Chart.js v4.5.1
+ * Chart.js v4.6.3
  * https://www.chartjs.org
- * (c) 2025 Chart.js Contributors
+ * (c) 2026 Chart.js Contributors
  * Released under the MIT License
  */
 
@@ -20,11 +20,6 @@
 /*!
  * SPDX-FileCopyrightText: 2020 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- */
-
-/*!
- * SPDX-FileCopyrightText: 2022 Nextcloud GmbH and Nextcloud contributors
- * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
 /*!
@@ -84,38 +79,53 @@
  */
 
 /*!
+* SPDX-FileCopyrightText: 2019 Nextcloud GmbH and Nextcloud contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/*!
+* SPDX-FileCopyrightText: 2022 Nextcloud GmbH and Nextcloud contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/*!
 * SPDX-FileCopyrightText: 2023 Nextcloud GmbH and Nextcloud contributors
 * SPDX-License-Identifier: AGPL-3.0-or-later
 */
 
 /*!
-* focus-trap 8.2.4
+* SPDX-FileCopyrightText: 2025 Nextcloud GmbH and Nextcloud contributors
+* SPDX-License-Identifier: GPL-3.0-or-later
+*/
+
+/*!
+* focus-trap 8.2.6
 * @license MIT, https://github.com/focus-trap/focus-trap/blob/master/LICENSE
 */
 
 /*!
-* tabbable 6.5.1
+* tabbable 6.5.3
 * @license MIT, https://github.com/focus-trap/tabbable/blob/master/LICENSE
 */
 
-/*! @license DOMPurify 3.4.17 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.4.17/LICENSE */
+/*! @license DOMPurify 3.5.2 | (c) Cure53 and other contributors | Released under the Apache license 2.0 and Mozilla Public License 2.0 | github.com/cure53/DOMPurify/blob/3.5.2/LICENSE */
 
 /*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE */
 
 /**
-* @vue/reactivity v3.5.45
+* @vue/reactivity v3.5.48
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
 
 /**
-* @vue/runtime-dom v3.5.45
+* @vue/runtime-dom v3.5.48
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/
 
 /**
-* @vue/shared v3.5.45
+* @vue/shared v3.5.48
 * (c) 2018-present Yuxi (Evan) You and Vue contributors
 * @license MIT
 **/

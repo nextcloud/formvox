@@ -6,18 +6,20 @@
 
 <script>
 import { computed } from 'vue';
+import { isHexColour } from '@/utils/contrast';
 
 export default {
   name: 'DividerBlock',
   props: {
     block: { type: Object, required: true },
     editMode: { type: Boolean, default: false },
+    globalStyles: { type: Object, default: () => ({}) },
   },
   setup(props) {
     const alignmentClass = computed(() => `align-${props.block.alignment || 'center'}`);
 
     const dividerStyle = computed(() => ({
-      borderColor: props.block.settings.color || 'var(--color-border)',
+      borderColor: !props.globalStyles.plain && isHexColour(props.block.settings.color) ? props.block.settings.color : 'var(--color-border)',
       borderStyle: props.block.settings.style || 'solid',
       borderWidth: `${props.block.settings.thickness || 1}px 0 0 0`,
     }));

@@ -157,8 +157,8 @@ meanwhile does not end the pages early.
 
 `answers` holds every answer as stored. `applicable_answers` holds the answers to the questions the respondent was
 shown, a subset of `answers` in the same shape, and `not_applicable` lists the ids of the questions that did not apply
-to them: hidden by a condition, in a hidden section, or on a page that routing skipped. A single response (below) and
-a changed one (`PUT`) carry the same two fields.
+to them: hidden by a condition, in a hidden section, or on a page that routing skipped. A field marked `deprecated` (see
+Update Response) is not listed. A single response (below) and a changed one (`PUT`) carry the same two fields.
 
 ### Get Single Response
 
@@ -237,6 +237,19 @@ PUT /forms/{fileId}/responses/{responseId}
 The answers you send replace all of the response's answers: an answer you leave out is removed, so send every answer
 the response should keep. The response gets a new PDF, which the webhook `response.updated` names.
 
+One exception: an old e-mail field the form no longer asks, marked `deprecated` and not required in the form and the
+schema, keeps its answer when you leave it out. Send it to correct the address, or send it empty or `null` to erase it.
+A changed address is checked as the form checks it; the stored one, sent back unchanged, is taken as it is. A new
+response (`POST`) gets no answer for it. The same goes for the e-mail field of a form that records who answered, with
+the confirmation email on: the confirmation goes to the respondent's account address.
+
+Erasing that address, and nothing else, also works once the form has closed or before it opens: send every other
+answer back exactly as you read it, a file answer included. Any other change answers `410` with reason `form_closed`
+on a closed form, and `403` with reason `form_not_open` on one that has not opened yet. A file answer whose upload is
+gone answers `400` with reason `invalid_answer`, also when you send it back as you read it. The answers are checked
+before the form's dates: clearing a required question answers `400` with reason `invalid_answer`, also on a closed form.
+The e-mail field FormVox adds for the confirmation is not required on a form that stores answers anonymously.
+
 ### Delete Response
 
 ```http
@@ -265,7 +278,10 @@ Every error carries a `reason` code, so an integration can act on it without par
 | 401 | `missing_api_key` | No `X-FormVox-API-Key` header |
 | 401 | `invalid_api_key` | The key is wrong, or its creator may no longer do this with the form in Nextcloud |
 | 403 | `key_permission` | The key lacks the permission; `permission` names it |
+| 403 | `form_not_open` | The form has not opened yet: it takes no new response and no change, except erasing an old address (see Update Response); `opensAt` says when it opens |
 | 404 | `not_found` | No such form or response |
+| 409 | `form_full` | The form has as many responses as its owner allows: it takes no new one; `error` is the owner's own message when they wrote one |
+| 410 | `form_closed` | The form has closed: it takes no new response and no change, except erasing an old address (see Update Response) |
 | 422 | `broken_form` | The file is not a FormVox form |
 | 429 | | Too many requests (see Limits) |
 | 500 | `internal_error` | The server failed; `requestId` helps your administrator find it in the Nextcloud log |

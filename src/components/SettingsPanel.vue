@@ -32,7 +32,7 @@
           </ul>
         </div>
 
-        <NcButton type="primary" @click="openNativeShareDialog">
+        <NcButton variant="primary" @click="openNativeShareDialog">
           <template #icon>
             <ShareIcon :size="20" />
           </template>

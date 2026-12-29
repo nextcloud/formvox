@@ -77,7 +77,7 @@
         </div>
       </div>
 
-      <NcButton type="secondary" @click="addRule">
+      <NcButton variant="secondary" @click="addRule">
         <template #icon>
           <PlusIcon :size="20" />
         </template>

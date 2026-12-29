@@ -2,34 +2,60 @@
  * FormVox - Public (anonymous) styles
  */
 
-/* Design tokens.
- *
- * These are defined from the Nextcloud theme so a public form follows the
- * instance's own colours — the same thing every other FormVox stylesheet does,
- * and what upstream nextcloud/forms does for its public page. The literals are
- * fallbacks only, for the case where the themed stylesheet somehow did not load.
- *
- * Branding overrides these same tokens at runtime (see Respond.vue), so the
- * whole page follows a configured accent or background without any rule needing
- * to know branding exists.
- *
- * There is deliberately no hand-written dark-mode block: the --color-* tokens
- * already carry light and dark, including the visitor's system preference and
- * an explicitly chosen Nextcloud theme.
- */
-:root {
-  --formvox-bg-primary: var(--color-main-background, #ffffff);
-  --formvox-bg-secondary: var(--color-background-dark, #f8f8f8);
-  --formvox-bg-hover: var(--color-background-hover, #f0f0f0);
-  --formvox-text-primary: var(--color-main-text, #1a1a1a);
-  --formvox-text-secondary: var(--color-text-maxcontrast, #555);
-  --formvox-text-muted: var(--color-text-maxcontrast, #666);
-  --formvox-border: var(--color-border, #e0e0e0);
-  --formvox-border-dark: var(--color-border-dark, #d0d0d0);
-  --formvox-accent: var(--color-primary-element, #0082c9);
-  --formvox-accent-text: var(--color-primary-element-text, #ffffff);
-  --formvox-accent-hover: var(--color-primary-element-hover, #0070b0);
-  --formvox-page-bg: var(--color-background-plain, var(--color-main-background, #f5f7fa));
+/* Theme tokens on body, where Nextcloud applies a chosen theme; no literal fallbacks or dark block, branding overrides them inline. */
+body {
+  --formvox-bg-primary: var(--color-main-background);
+  --formvox-bg-secondary: var(--color-background-dark);
+  --formvox-bg-hover: var(--color-background-hover);
+  --formvox-text-primary: var(--color-main-text);
+  --formvox-text-secondary: var(--color-text-maxcontrast);
+  --formvox-text-muted: var(--color-text-maxcontrast);
+  --formvox-border: var(--color-border);
+  --formvox-border-dark: var(--color-border-dark);
+  --formvox-accent: var(--color-primary-element);
+  --formvox-accent-text: var(--color-primary-element-text);
+  --formvox-accent-hover: var(--color-primary-element-hover);
+  /* The accent drawn on the card (links, ticks, focus); branding shades it where the accent itself would not read. */
+  --formvox-accent-ink: var(--formvox-accent);
+  --formvox-accent-ink-text: var(--formvox-accent-text);
+  --formvox-border-strong: var(--color-border-maxcontrast);
+  --formvox-required: var(--color-text-error);
+  /* The theme's own neutral grey, light or dark, so the page is calm and not the instance's brand colour. */
+  --formvox-page-bg: var(--color-background-dark, var(--color-main-background));
+  --formvox-page-text: var(--color-main-text);
+}
+
+/* Text on the page rather than on a card takes the page's text colour, also where blocks read the Nextcloud text colours. */
+#formvox-public .zone-header,
+#formvox-public .zone-footer,
+#formvox-public .thank-you-zone,
+#formvox-public .limit-reached-zone,
+#formvox-public .submit-note,
+#formvox-public .busy-message {
+  --color-main-text: var(--formvox-page-text);
+  --color-text-maxcontrast: var(--formvox-page-text);
+  color: var(--formvox-page-text);
+}
+
+/* A branded palette also drives the Nextcloud colours that components read, inside the form only and never under high contrast. */
+body.formvox-branded #formvox-public {
+  --color-main-background: var(--formvox-bg-primary);
+  --color-main-text: var(--formvox-text-primary);
+  --color-text-maxcontrast: var(--formvox-text-secondary);
+  --color-background-hover: var(--formvox-bg-hover);
+  --color-background-dark: var(--formvox-bg-secondary);
+  --color-border: var(--formvox-border);
+  --color-border-dark: var(--formvox-border-dark);
+  --color-border-maxcontrast: var(--formvox-border-strong);
+  --color-text-error: var(--formvox-required);
+  --color-primary-element: var(--formvox-accent-ink);
+  --color-primary-element-hover: var(--formvox-accent-ink);
+  --color-primary-element-text: var(--formvox-accent-ink-text);
+  --color-primary-element-light: var(--formvox-bg-secondary);
+  --color-primary-element-light-hover: var(--formvox-bg-hover);
+  --color-primary-element-light-text: var(--formvox-text-primary);
+  color: var(--formvox-text-primary);
+  color-scheme: var(--formvox-color-scheme);
 }
 
 /* Reset for public pages */
@@ -55,20 +81,6 @@
   color: var(--formvox-accent-text) !important;
 }
 
-/* Dark mode background for body - explicit rule for iOS Safari */
-@media (prefers-color-scheme: dark) {
-  #body-public {
-    background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%) !important;
-  }
-}
-
-/* Nextcloud dark theme class support for body */
-[data-themes*="dark"] #body-public,
-.theme--dark #body-public,
-body.theme--dark#body-public {
-  background: linear-gradient(135deg, #1a1a1a 0%, #2d2d2d 100%) !important;
-}
-
 /* Public container */
 #formvox-public {
   max-width: min(960px, 100vw);
@@ -86,8 +98,8 @@ body.theme--dark#body-public {
   box-sizing: border-box;
 }
 
-/* Force all children to respect container width */
-#formvox-public * {
+/* Force all children to respect container width; Nextcloud's own fields size themselves */
+#formvox-public *:not(.input-field *) {
   max-width: 100%;
   box-sizing: border-box;
 }
@@ -141,12 +153,12 @@ body.theme--dark#body-public {
   line-height: 1.6;
 }
 
-/* Page indicator */
+/* Page indicator: it sits on the page, so it is a small card of its own rather than accent text on a fixed blue tint. */
 #formvox-public .page-indicator {
   text-align: center;
   padding: 12px 20px;
-  background: rgba(0, 130, 201, 0.1);
-  color: var(--formvox-accent);
+  background: var(--formvox-bg-primary);
+  color: var(--formvox-text-primary);
   border-radius: 8px;
   margin-bottom: 24px;
   font-weight: 500;
@@ -192,24 +204,33 @@ body.theme--dark#body-public {
   hyphens: auto;
 }
 
-/* Public inputs */
-#formvox-public input[type="text"],
-#formvox-public input[type="number"],
-#formvox-public input[type="email"],
-#formvox-public input[type="date"],
-#formvox-public input[type="time"],
+/* Public inputs; Nextcloud's own fields (NcTextField, NcDateTimePickerNative) keep their own look */
+#formvox-public input[type="text"]:not(.input-field__input),
+#formvox-public input[type="number"]:not(.input-field__input),
+#formvox-public input[type="email"]:not(.input-field__input),
+#formvox-public input[type="date"]:not(.input-field__input),
+#formvox-public input[type="time"]:not(.input-field__input),
 #formvox-public textarea,
 #formvox-public select {
   width: 100% !important;
   max-width: 100% !important;
   padding: 12px 16px;
   font-size: 16px;
-  border: 2px solid var(--formvox-border);
+  border: 2px solid var(--formvox-border-strong);
   border-radius: 8px;
   transition: border-color 0.2s;
   box-sizing: border-box;
   background-color: var(--formvox-bg-primary);
   color: var(--formvox-text-primary);
+}
+
+/* A table cell keeps the height Nextcloud core gives it: padding above and below left a date 6 px, which Safari cut off. */
+#formvox-public input[type="text"]:not(.input-field__input),
+#formvox-public input[type="number"]:not(.input-field__input),
+#formvox-public input[type="email"]:not(.input-field__input),
+#formvox-public input[type="date"]:not(.input-field__input),
+#formvox-public input[type="time"]:not(.input-field__input) {
+  padding-block: 0;
 }
 
 /* Dropdown select text overflow */
@@ -220,11 +241,25 @@ body.theme--dark#body-public {
   overflow: hidden;
 }
 
-#formvox-public input:focus,
+#formvox-public input:not(.input-field__input):focus,
 #formvox-public textarea:focus,
 #formvox-public select:focus {
   outline: none;
-  border-color: var(--formvox-accent);
+  border-color: var(--formvox-accent-ink);
+}
+
+/* Links and scroll boxes keep a ring in the text colour of where they sit: the browser's own fell to 2.04:1 on an owner's card. */
+#formvox-public a:focus-visible,
+#formvox-public pre:focus-visible,
+#formvox-public .matrix-input:focus-visible,
+#formvox-public .table-input:focus-visible {
+  outline: 2px solid var(--color-main-text);
+  outline-offset: 2px;
+}
+
+/* The skip link sits on the page, not on a card. */
+#formvox-public .sr-only-focusable:focus-visible {
+  outline-color: var(--formvox-page-text);
 }
 
 /* Fix Nextcloud Vue components width */
@@ -280,7 +315,7 @@ body.theme--dark#body-public {
   height: 44px;
   font-size: 16px;
   font-weight: bold;
-  border: 2px solid var(--formvox-border);
+  border: 2px solid var(--formvox-border-strong);
   border-radius: 50%;
   background: var(--formvox-bg-primary);
   color: var(--formvox-text-primary);
@@ -289,13 +324,13 @@ body.theme--dark#body-public {
 }
 
 #formvox-public .scale-option:hover {
-  border-color: var(--formvox-accent);
+  border-color: var(--formvox-accent-ink);
 }
 
 #formvox-public .scale-option.selected {
   background: var(--formvox-accent);
-  border-color: var(--formvox-accent);
-  color: white;
+  border-color: var(--formvox-accent-ink);
+  color: var(--formvox-accent-text);
 }
 
 /* Public rating */
@@ -311,7 +346,7 @@ body.theme--dark#body-public {
   border: none;
   cursor: pointer;
   font-size: 32px;
-  color: var(--formvox-border-dark);
+  color: var(--formvox-border-strong);
   transition: color 0.2s, transform 0.1s;
   padding: 0;
 }
@@ -415,7 +450,7 @@ body.theme--dark#body-public {
   width: 100%;
   min-width: 120px;
   padding: 6px 8px;
-  border: 1px solid var(--formvox-border);
+  border: 1px solid var(--formvox-border-strong);
   border-radius: var(--formvox-radius);
   background: var(--formvox-bg-primary);
   font-size: 14px;
@@ -423,7 +458,7 @@ body.theme--dark#body-public {
 }
 
 #formvox-public .table-cell-input:focus {
-  border-color: var(--formvox-accent);
+  border-color: var(--formvox-accent-ink);
   outline: none;
 }
 
@@ -444,7 +479,7 @@ body.theme--dark#body-public {
 
 #formvox-public .remove-row-btn:hover {
   background: var(--formvox-bg-secondary);
-  color: #e53e3e;
+  color: var(--color-text-error);
 }
 
 #formvox-public .add-row-btn {
@@ -461,8 +496,8 @@ body.theme--dark#body-public {
 
 #formvox-public .add-row-btn:hover {
   background: var(--formvox-bg-primary);
-  border-color: var(--formvox-accent);
-  color: var(--formvox-accent);
+  border-color: var(--formvox-accent-ink);
+  color: var(--formvox-accent-ink);
 }
 
 /* Section (fieldset) styling */
@@ -480,13 +515,19 @@ body.theme--dark#body-public {
 #formvox-public .form-section .section-title {
   font-size: 18px;
   font-weight: 700;
-  color: var(--formvox-text-primary);
+  /* Fits the section background; --formvox-text-primary fits the card, which branding can recolour alone. */
+  color: var(--color-main-text);
   padding: 0;
   margin-bottom: 4px;
   float: left;
   width: 100%;
   word-break: break-word;
   overflow-wrap: break-word;
+}
+
+/* Beside the floated title a question's flex label row is squeezed to no width. */
+#formvox-public .form-section .section-title + * {
+  clear: both;
 }
 
 #formvox-public .form-section .section-description {
@@ -515,6 +556,16 @@ body.theme--dark#body-public {
   gap: 16px;
   margin-top: 32px;
   padding-top: 24px;
+}
+
+/* Where the confirmation goes: on the page, close above Submit. */
+#formvox-public .submit-note {
+  margin-top: 32px;
+}
+
+#formvox-public .submit-note + .form-actions {
+  margin-top: 12px;
+  padding-top: 0;
 }
 
 #formvox-public .form-actions button,
@@ -610,7 +661,7 @@ body.theme--dark#body-public {
 
 #formvox-public .score-percentage {
   font-size: 32px;
-  color: var(--formvox-accent);
+  color: var(--formvox-accent-ink);
 }
 
 /* Responsive */
@@ -699,172 +750,4 @@ body.theme--dark#body-public {
     height: 32px;
     font-size: 12px;
   }
-}
-
-/* =====================================================
-   GLOBAL DATEPICKER POPUP STYLES
-   These are placed outside #formvox-public because the
-   popup is rendered in <body>, not inside our container
-   ===================================================== */
-
-/* Ensure datepicker popup is visible and clickable */
-.mx-datepicker-popup {
-  z-index: 10000 !important;
-  pointer-events: auto !important;
-  background-color: #ffffff !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
-}
-
-/* Force calendar content to be visible in light mode */
-.mx-datepicker-popup .mx-calendar,
-.mx-datepicker-popup .mx-calendar-header,
-.mx-datepicker-popup .mx-calendar-content {
-  background-color: #ffffff !important;
-  color: #333333 !important;
-}
-
-.mx-datepicker-popup .mx-table th {
-  color: #666666 !important;
-}
-
-.mx-datepicker-popup .mx-table td {
-  color: #333333 !important;
-}
-
-.mx-datepicker-popup .mx-table td:hover {
-  background-color: #f0f0f0 !important;
-}
-
-.mx-datepicker-popup .mx-btn {
-  color: #333333 !important;
-}
-
-.mx-datepicker-popup .mx-btn:hover {
-  background-color: #f0f0f0 !important;
-}
-
-.mx-datepicker-popup .mx-time {
-  background-color: #ffffff !important;
-}
-
-.mx-datepicker-popup .mx-time-column {
-  background-color: #ffffff !important;
-}
-
-.mx-datepicker-popup .mx-time-item {
-  color: #333333 !important;
-}
-
-.mx-datepicker-popup .mx-time-item:hover {
-  background-color: #f0f0f0 !important;
-}
-
-/* Dark mode for datepicker popup */
-@media (prefers-color-scheme: dark) {
-  .mx-datepicker-popup {
-    background-color: #2c2c2c !important;
-    border-color: #555555 !important;
-  }
-
-  .mx-datepicker-popup .mx-calendar,
-  .mx-datepicker-popup .mx-calendar-header,
-  .mx-datepicker-popup .mx-calendar-content {
-    background-color: #2c2c2c !important;
-    color: #e0e0e0 !important;
-  }
-
-  .mx-datepicker-popup .mx-table th,
-  .mx-datepicker-popup .mx-table td {
-    color: #e0e0e0 !important;
-  }
-
-  .mx-datepicker-popup .mx-table td:hover {
-    background-color: #444444 !important;
-  }
-
-  .mx-datepicker-popup .mx-btn {
-    color: #e0e0e0 !important;
-  }
-
-  .mx-datepicker-popup .mx-btn:hover {
-    background-color: #444444 !important;
-  }
-
-  .mx-datepicker-popup .mx-time {
-    background-color: #2c2c2c !important;
-  }
-
-  .mx-datepicker-popup .mx-time-column {
-    background-color: #2c2c2c !important;
-  }
-
-  .mx-datepicker-popup .mx-time-item {
-    color: #e0e0e0 !important;
-  }
-
-  .mx-datepicker-popup .mx-time-item:hover {
-    background-color: #444444 !important;
-  }
-
-  .mx-datepicker-popup .mx-input {
-    background-color: #3a3a3a !important;
-    color: #e0e0e0 !important;
-    border-color: #555555 !important;
-  }
-}
-
-/* Nextcloud dark theme class support for datepicker */
-[data-themes*="dark"] .mx-datepicker-popup,
-.theme--dark .mx-datepicker-popup,
-body.theme--dark .mx-datepicker-popup {
-  background-color: #2c2c2c !important;
-  border-color: #555555 !important;
-}
-
-[data-themes*="dark"] .mx-datepicker-popup .mx-calendar,
-[data-themes*="dark"] .mx-datepicker-popup .mx-calendar-header,
-[data-themes*="dark"] .mx-datepicker-popup .mx-calendar-content,
-.theme--dark .mx-datepicker-popup .mx-calendar,
-.theme--dark .mx-datepicker-popup .mx-calendar-header,
-.theme--dark .mx-datepicker-popup .mx-calendar-content,
-body.theme--dark .mx-datepicker-popup .mx-calendar,
-body.theme--dark .mx-datepicker-popup .mx-calendar-header,
-body.theme--dark .mx-datepicker-popup .mx-calendar-content {
-  background-color: #2c2c2c !important;
-  color: #e0e0e0 !important;
-}
-
-[data-themes*="dark"] .mx-datepicker-popup .mx-table th,
-[data-themes*="dark"] .mx-datepicker-popup .mx-table td,
-.theme--dark .mx-datepicker-popup .mx-table th,
-.theme--dark .mx-datepicker-popup .mx-table td,
-body.theme--dark .mx-datepicker-popup .mx-table th,
-body.theme--dark .mx-datepicker-popup .mx-table td {
-  color: #e0e0e0 !important;
-}
-
-[data-themes*="dark"] .mx-datepicker-popup .mx-time,
-[data-themes*="dark"] .mx-datepicker-popup .mx-time-column,
-[data-themes*="dark"] .mx-datepicker-popup .mx-time-item,
-.theme--dark .mx-datepicker-popup .mx-time,
-.theme--dark .mx-datepicker-popup .mx-time-column,
-.theme--dark .mx-datepicker-popup .mx-time-item,
-body.theme--dark .mx-datepicker-popup .mx-time,
-body.theme--dark .mx-datepicker-popup .mx-time-column,
-body.theme--dark .mx-datepicker-popup .mx-time-item {
-  background-color: #2c2c2c !important;
-  color: #e0e0e0 !important;
-}
-
-/* Time input - dark mode icon fix */
-@media (prefers-color-scheme: dark) {
-  #formvox-public input[type="time"]::-webkit-calendar-picker-indicator {
-    filter: invert(1);
-  }
-}
-
-[data-themes*="dark"] #formvox-public input[type="time"]::-webkit-calendar-picker-indicator,
-.theme--dark #formvox-public input[type="time"]::-webkit-calendar-picker-indicator,
-body.theme--dark #formvox-public input[type="time"]::-webkit-calendar-picker-indicator {
-  filter: invert(1);
 }

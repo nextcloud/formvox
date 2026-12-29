@@ -101,8 +101,11 @@ een download, in de ZIP en bij de bevestigingsmail. De titel staat er in gewone 
 
 De PDF van een antwoord wordt één keer gemaakt en bewaard, dus het blijft hetzelfde document als je de vragen later
 aanpast. Wil je hem naar invullers sturen, zet dan in het deelvenster onder de bevestigingsmail **PDF van het antwoord
-meesturen** aan. Invullers die ingelogd zijn krijgen hem op het e-mailadres van hun account. Een PDF groter dan 8 MiB
-blijft achter; de bevestiging gaat dan zonder.
+meesturen** aan. Op een formulier dat vastlegt wie antwoordde, krijgen invullers hem op het e-mailadres van hun account,
+tenzij ze een ander adres opgeven in een eigen vraag van het formulier die als hun e-mailadres is gemarkeerd. Op een
+formulier dat anoniem verzamelt, gaat hij naar het adres dat in het formulier is getypt, ook door een ingelogde
+invuller. Een getypt adres krijgt de PDF alleen als de beheerder dat toestaat, tenzij het om het eigen accountadres van
+de ingelogde invuller gaat. Een PDF groter dan 8 MiB blijft achter; de bevestiging gaat dan zonder.
 
 ## Hoe te exporteren
 

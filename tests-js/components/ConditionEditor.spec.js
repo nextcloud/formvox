@@ -123,7 +123,7 @@ describe('ConditionEditor', () => {
 
 	it('Cancel / Save action buttons are rendered', () => {
 		const wrapper = factory()
-		const actionBtns = wrapper.findAll('.actions [data-stub="NcButton"]')
+		const actionBtns = wrapper.findAll('.condition-editor__actions [data-stub="NcButton"]')
 		expect(actionBtns.length).toBe(2)
 	})
 

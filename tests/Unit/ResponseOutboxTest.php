@@ -76,6 +76,46 @@ class ResponseOutboxTest extends TestCase {
 		$this->assertArrayNotHasKey('signedIn', $form[ResponseOutbox::KEY][1]);
 	}
 
+	/** Where a signed-in respondent's confirmation goes rides with the entry; not for anyone else, nor an unknown target. */
+	public function testWhereTheConfirmationGoesRidesWithTheEntry(): void {
+		$form = ['settings' => ['notify_owner' => false, 'sendConfirmationEmail' => true]];
+
+		ResponseOutbox::add($form, ['id' => 'r1'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, true, 'bob', 'account');
+		ResponseOutbox::add($form, ['id' => 'r2'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, true, 'carol', 'typed');
+		ResponseOutbox::add($form, ['id' => 'r3'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, false, null, 'typed');
+		ResponseOutbox::add($form, ['id' => 'r4'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, true, 'dave', 'elsewhere');
+
+		$this->assertSame(['account', 'typed', null, null], array_map(fn (array $entry) => $entry['target'] ?? null, $form[ResponseOutbox::KEY]));
+	}
+
+	/** An anonymous form's entry names no account; only that the typed address was the account's own goes along. */
+	public function testAnAnonymousFormsEntryKeepsOnlyThatTheAddressWasTheirOwn(): void {
+		$form = ['settings' => ['notify_owner' => false, 'sendConfirmationEmail' => true]];
+
+		ResponseOutbox::add($form, ['id' => 'r1'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, false, null, 'own');
+		ResponseOutbox::add($form, ['id' => 'r2'], [ResponseOutbox::MAIL], 'nl', ResponseOutbox::CREATED, true, 'bob', 'own');
+
+		$this->assertSame(['own', null], array_map(fn (array $entry) => $entry['target'] ?? null, $form[ResponseOutbox::KEY]));
+		$this->assertSame([['id', 'response', 'event', 'todo', 'language', 'target'], 4], [array_keys($form[ResponseOutbox::KEY][0]), ResponseOutbox::signedInColumn($form[ResponseOutbox::KEY][0])]);
+	}
+
+	/** The outbox table holds signed in and the target in one column, and gives back what it was given; 1 is from before the target. */
+	public function testTheTableColumnHoldsSignedInAndTheTarget(): void {
+		$entries = [
+			[],
+			['signedIn' => true],
+			['signedIn' => true, 'target' => 'account'],
+			['signedIn' => true, 'target' => 'typed'],
+			['target' => 'own'],
+		];
+
+		$columns = array_map(ResponseOutbox::signedInColumn(...), $entries);
+
+		$this->assertSame([0, 1, 2, 3, 4], $columns);
+		$this->assertSame($entries, array_map(fn (int $column) => ResponseOutbox::withSignedInColumn([], $column), $columns));
+		$this->assertSame(0, ResponseOutbox::signedInColumn(['target' => 'account']), 'never a target without signed in');
+	}
+
 	/** The signed-in respondent's account rides with the entry too: the confirmation goes to its address. */
 	public function testTheSignedInRespondentsAccountRidesWithTheEntry(): void {
 		$form = ['settings' => ['notify_owner' => false, 'sendConfirmationEmail' => true]];

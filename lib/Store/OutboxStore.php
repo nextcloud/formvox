@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Store;
 
+use OCA\FormVox\Service\ResponseOutbox;
 use OCP\DB\QueryBuilder\IQueryBuilder;
 use OCP\IDBConnection;
 
@@ -53,9 +54,7 @@ class OutboxStore {
 			if ($row['lang'] !== null && $row['lang'] !== '') {
 				$entry['language'] = (string)$row['lang'];
 			}
-			if ((int)$row['signed_in'] === 1) {
-				$entry['signedIn'] = true;
-			}
+			$entry = ResponseOutbox::withSignedInColumn($entry, (int)$row['signed_in']);
 			if (($row['account'] ?? '') !== '' && $row['account'] !== null) {
 				$entry['account'] = (string)$row['account'];
 			}

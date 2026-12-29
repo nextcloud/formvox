@@ -1,105 +1,114 @@
 <template>
   <NcContent app-name="formvox">
     <NcAppContent>
-      <div class="editor-container">
-        <div class="editor-topbar">
-          <NcButton type="tertiary" @click="goBack">
+      <!-- Full width, as the inline editor's bar; the form below keeps its column. -->
+      <div ref="topbar" class="editor-topbar">
+        <div class="editor-topbar__side">
+          <NcButton
+            variant="tertiary"
+            :aria-label="t('formvox', 'All forms')"
+            :title="compactBar ? t('formvox', 'All forms') : undefined"
+            @click="goBack"
+          >
             <template #icon>
               <ArrowLeftIcon :size="20" />
             </template>
             <!-- TRANSLATORS: Link back to the list of all forms -->
-            {{ t('formvox', 'All forms') }}
+            <template v-if="!compactBar">{{ t('formvox', 'All forms') }}</template>
           </NcButton>
-
-          <div class="editor-topbar__tabs" role="tablist">
-            <NcButton
-              role="tab"
-              :type="!showPreview ? 'primary' : 'tertiary'"
-              :aria-selected="!showPreview"
-              @click="showPreview = false"
-            >
-              <template #icon>
-                <PencilIcon :size="20" />
-              </template>
-              {{ t('formvox', 'Edit') }}
-            </NcButton>
-            <NcButton
-              role="tab"
-              :type="showPreview ? 'primary' : 'tertiary'"
-              :aria-selected="showPreview"
-              @click="showPreview = true"
-            >
-              <template #icon>
-                <EyeIcon :size="20" />
-              </template>
-              {{ t('formvox', 'Preview') }}
-            </NcButton>
-          </div>
-
-          <div class="editor-topbar__actions">
-            <NcButton
-              type="secondary"
-              :title="t('formvox', 'Share')"
-              :aria-label="t('formvox', 'Share')"
-              @click="showShare = true"
-            >
-              <template #icon>
-                <ShareIcon :size="20" />
-              </template>
-              <!-- TRANSLATORS: Verb: button that opens the share dialog -->
-              {{ t('formvox', 'Share') }}
-            </NcButton>
-
-            <NcButton
-              v-if="canViewResponses"
-              type="primary"
-              :title="t('formvox', 'Results')"
-              :aria-label="t('formvox', 'Results')"
-              @click="viewResults"
-            >
-              <template #icon>
-                <ChartIcon :size="20" />
-              </template>
-              <!-- TRANSLATORS: Noun: button that opens the results -->
-              {{ t('formvox', 'Results') }}
-            </NcButton>
-
-            <NcActions>
-              <NcActionButton v-if="hasPages" :disabled="!canEdit" @click="addPage">
-                <template #icon>
-                  <PagesIcon :size="20" />
-                </template>
-                <!-- TRANSLATORS: Verb: button -->
-                {{ t('formvox', 'Add page') }}
-              </NcActionButton>
-              <NcActionButton :disabled="!canEdit" @click="togglePages">
-                <template #icon>
-                  <PagesOffIcon v-if="hasPages" :size="20" />
-                  <PagesOnIcon v-else :size="20" />
-                </template>
-                <!-- TRANSLATORS: Verb: button that turns off splitting the form into pages -->
-                <template v-if="hasPages">{{ t('formvox', 'Disable pages') }}</template>
-                <!-- TRANSLATORS: Verb: button that splits the form into pages -->
-                <template v-else>{{ t('formvox', 'Enable pages') }}</template>
-              </NcActionButton>
-              <NcActionSeparator />
-              <NcActionButton :disabled="!canEditSettings" @click="showBranding = true">
-                <template #icon>
-                  <PaletteIcon :size="20" />
-                </template>
-                {{ t('formvox', 'Branding') }}
-              </NcActionButton>
-              <NcActionButton :disabled="!canEditSettings" @click="showSettings = true">
-                <template #icon>
-                  <CogIcon :size="20" />
-                </template>
-                <!-- TRANSLATORS: Verb: button to edit the form together with others -->
-                {{ t('formvox', 'Work together') }}
-              </NcActionButton>
-            </NcActions>
-          </div>
         </div>
 
+        <div class="editor-topbar__modes" role="tablist">
+          <!-- button-vue: Nextcloud's global button rules (core inputs.css) skip it, as they skip NcButton -->
+          <button
+            type="button"
+            role="tab"
+            class="button-vue editor-topbar__mode"
+            :class="{ 'editor-topbar__mode--on': !showPreview }"
+            :aria-selected="!showPreview"
+            :aria-label="t('formvox', 'Edit')"
+            :title="compactBar ? t('formvox', 'Edit') : undefined"
+            @click="showPreview = false"
+          >
+            <PencilIcon :size="16" />
+            <span v-if="!compactBar">{{ t('formvox', 'Edit') }}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="button-vue editor-topbar__mode"
+            :class="{ 'editor-topbar__mode--on': showPreview }"
+            :aria-selected="showPreview"
+            :aria-label="t('formvox', 'Preview')"
+            :title="compactBar ? t('formvox', 'Preview') : undefined"
+            @click="showPreview = true"
+          >
+            <EyeIcon :size="16" />
+            <span v-if="!compactBar">{{ t('formvox', 'Preview') }}</span>
+          </button>
+        </div>
+
+        <div class="editor-topbar__side editor-topbar__actions">
+          <NcButton
+            variant="secondary"
+            :title="compactBar ? t('formvox', 'Share') : undefined"
+            :aria-label="t('formvox', 'Share')"
+            @click="showShare = true"
+          >
+            <template #icon>
+              <ShareIcon :size="20" />
+            </template>
+            <!-- TRANSLATORS: Verb: button that opens the share dialog -->
+            <template v-if="!compactBar">{{ t('formvox', 'Share') }}</template>
+          </NcButton>
+
+          <NcButton
+            v-if="canViewResponses"
+            variant="primary"
+            :title="compactBar ? t('formvox', 'Results') : undefined"
+            :aria-label="t('formvox', 'Results')"
+            @click="viewResults"
+          >
+            <template #icon>
+              <ChartIcon :size="20" />
+            </template>
+            <!-- TRANSLATORS: Noun: button that opens the results -->
+            <template v-if="!compactBar">{{ t('formvox', 'Results') }}</template>
+          </NcButton>
+
+          <NcActions>
+            <NcActionButton v-if="hasPages" :disabled="!canEdit" @click="addPage">
+              <template #icon>
+                <PageIcon :size="20" />
+              </template>
+              <!-- TRANSLATORS: Verb: button -->
+              {{ t('formvox', 'Add page') }}
+            </NcActionButton>
+            <NcActionButton :disabled="!canEdit" @click="togglePages">
+              <template #icon>
+                <PageIcon :size="20" />
+              </template>
+              {{ pagesToggleLabel }}
+            </NcActionButton>
+            <NcActionSeparator />
+            <NcActionButton :disabled="!canEditSettings" @click="showBranding = true">
+              <template #icon>
+                <PaletteIcon :size="20" />
+              </template>
+              {{ t('formvox', 'Branding') }}
+            </NcActionButton>
+            <NcActionButton :disabled="!canEditSettings" @click="showSettings = true">
+              <template #icon>
+                <GroupIcon :size="20" />
+              </template>
+              <!-- TRANSLATORS: Verb: button to edit the form together with others -->
+              {{ t('formvox', 'Work together') }}
+            </NcActionButton>
+          </NcActions>
+        </div>
+      </div>
+
+      <div class="editor-container">
         <!-- Lock banner when another editor is active -->
         <div v-if="lockedByOther" class="permission-banner permission-banner--lock">
           <div class="lock-editor-info">
@@ -133,7 +142,7 @@
             <strong>{{ t('formvox', 'This form no longer exists or was moved.') }}</strong>
             {{ t('formvox', 'Your latest changes are not saved.') }}
           </p>
-          <NcButton v-if="blocked === 'changed'" type="primary" @click="reload">
+          <NcButton v-if="blocked === 'changed'" variant="primary" @click="reload">
             {{ t('formvox', 'Reload') }}
           </NcButton>
         </div>
@@ -168,6 +177,7 @@
               v-model="form.description"
               :align="form.descriptionAlign || 'left'"
               :disabled="!canEdit"
+              :label="t('formvox', 'Description')"
               :placeholder="t('formvox', 'Enter description (optional)')"
               class="description-input"
               @update:model-value="debouncedSave"
@@ -177,7 +187,8 @@
         </div>
 
         <!-- Page tabs when pages are enabled -->
-        <div v-if="hasPages && !showPreview" class="page-tabs">
+        <div v-if="hasPages && !showPreview" class="page-tabs" @focusin="revealFocusedTab">
+          <!-- The tab takes the click, so its ⋯ and the edge around it open the page too, as before. -->
           <div
             v-for="(page, pageIndex) in form.pages"
             :key="page.id"
@@ -185,10 +196,24 @@
             :class="{ active: currentPageIndex === pageIndex }"
             @click="currentPageIndex = pageIndex"
           >
-            <span class="page-title">{{ page.title || t('formvox', 'Page {n}', { n: pageIndex + 1 }) }}</span>
-            <span class="page-question-count">({{ page.questions.length }})</span>
+            <!-- A button beside the ⋯ menu, not around it, so neither sits inside the other. -->
+            <button
+              type="button"
+              class="page-tab__select"
+              :aria-current="currentPageIndex === pageIndex ? 'page' : undefined"
+              @pointerdown="notePointerPress"
+              @contextmenu="leaveFocusAfterHold"
+              @click="leaveFocus"
+            >
+              <span class="page-title">{{ page.title || t('formvox', 'Page {n}', { n: pageIndex + 1 }) }}</span>
+              <span class="page-question-count">({{ page.questions.length }})</span>
+            </button>
+            <!-- The entries stop their click, so it never also reaches the tab, wherever the menu shows. -->
             <NcActions v-if="form.pages.length > 1" class="page-actions">
               <NcActionButton @click.stop="renamePage(pageIndex)">
+                <template #icon>
+                  <RenameIcon :size="20" />
+                </template>
                 <!-- TRANSLATORS: Verb: menu entry -->
                 {{ t('formvox', 'Rename') }}
               </NcActionButton>
@@ -200,6 +225,9 @@
                 {{ t('formvox', 'Routing') }}
               </NcActionButton>
               <NcActionButton @click.stop="deletePage(pageIndex)">
+                <template #icon>
+                  <DeleteIcon :size="20" />
+                </template>
                 {{ t('formvox', 'Delete') }}
               </NcActionButton>
             </NcActions>
@@ -216,7 +244,7 @@
           </div>
           <div v-else class="preview-no-link">
             <p>{{ t('formvox', 'Create a public link first to preview the form.') }}</p>
-            <NcButton type="primary" @click="showShare = true">
+            <NcButton variant="primary" @click="showShare = true">
               {{ t('formvox', 'Create public link') }}
             </NcButton>
           </div>
@@ -231,7 +259,8 @@
               handle=".drag-handle"
               group="questions"
               :disabled="!canEdit"
-              @end="onQuestionDragEnd"
+              :set-data="noDragText"
+              @end="onDragEnd"
             >
               <template #item="{ element }">
                 <div :class="{ 'section-header-wrapper': element.type === 'section', 'in-section-wrapper': element.sectionId && element.type !== 'section' }">
@@ -243,11 +272,14 @@
                     :current-page-index="currentPageIndex"
                     :readonly="!canEdit"
                     :errors="errorsFor(element.id)"
+                    :can-move-up="moves[element.id]?.up"
+                    :can-move-down="moves[element.id]?.down"
                     @update="updateQuestionById(element.id, $event)"
                     @delete="deleteQuestionById(element.id)"
                     @duplicate="duplicateQuestionById(element.id)"
                     @move="moveQuestionToPage(element.id, $event)"
-                    @move-to-section="moveQuestionToSection(getQuestionIndex(element.id), $event)"
+                    @move-to-section="moveQuestionToSection(element.id, $event)"
+                    @reorder="moveInList(element.id, $event)"
                   />
                 </div>
               </template>
@@ -265,6 +297,7 @@
               item-key="id"
               handle=".drag-handle"
               :disabled="!canEdit"
+              :set-data="noDragText"
               @end="onDragEnd"
             >
               <template #item="{ element, index }">
@@ -275,10 +308,13 @@
                     :questions="form.questions"
                     :readonly="!canEdit"
                     :errors="errorsFor(element.id)"
-                    @update="updateQuestion(index, $event)"
-                    @delete="element.type === 'section' ? deleteSectionById(element.id) : deleteQuestion(index)"
-                    @duplicate="duplicateQuestion(index)"
-                    @move-to-section="moveQuestionToSection(index, $event)"
+                    :can-move-up="moves[element.id]?.up"
+                    :can-move-down="moves[element.id]?.down"
+                    @update="updateQuestionById(element.id, $event)"
+                    @delete="element.type === 'section' ? deleteSectionById(element.id) : deleteQuestionById(element.id)"
+                    @duplicate="duplicateQuestionById(element.id)"
+                    @move-to-section="moveQuestionToSection(element.id, $event)"
+                    @reorder="moveInList(element.id, $event)"
                   />
                 </div>
               </template>
@@ -290,21 +326,21 @@
           </template>
 
           <div v-if="canEdit && !showPreview" class="add-question-rail">
-            <NcButton type="primary" @click="addQuestion">
+            <NcButton variant="primary" @click="addQuestion">
               <template #icon>
                 <PlusIcon :size="20" />
               </template>
               <!-- TRANSLATORS: Verb: button -->
               {{ t('formvox', 'Add question') }}
             </NcButton>
-            <NcButton type="tertiary" @click="addSection">
+            <NcButton variant="tertiary" @click="addSection">
               <template #icon>
                 <SectionIcon :size="20" />
               </template>
               <!-- TRANSLATORS: Verb: button -->
               {{ t('formvox', 'Add section') }}
             </NcButton>
-            <NcButton type="tertiary" @click="addDescriptor">
+            <NcButton variant="tertiary" @click="addDescriptor">
               <template #icon>
                 <InfoIcon :size="20" />
               </template>
@@ -368,6 +404,9 @@ import { generateUrl } from '@nextcloud/router';
 import axios from '@nextcloud/axios';
 import { showError, showSuccess, showWarning } from '@nextcloud/dialogs';
 import { removeReferencesToQuestion, removeRoutingToPage } from '@/utils/formReferences';
+import { keepRespondentEmailOn } from '@/utils/respondentEmail';
+import { settleMove, moveItem, movesOf } from '@/utils/questionOrder';
+import { noDragText } from '@/utils/dragText';
 import { t } from '@/utils/l10n';
 import { v4 as uuidv4 } from 'uuid';
 import draggable from 'vuedraggable';
@@ -378,19 +417,20 @@ import ShareDialog from '../components/ShareDialog.vue';
 import FormBrandingEditor from '../components/FormBrandingEditor.vue';
 import PageRoutingEditor from '../components/PageRoutingEditor.vue';
 import PlusIcon from '../components/icons/PlusIcon.vue';
-import EyeIcon from '../components/icons/EyeIcon.vue';
-import CogIcon from '../components/icons/CogIcon.vue';
+import EyeIcon from 'vue-material-design-icons/Eye.vue';
 import PencilIcon from 'vue-material-design-icons/Pencil.vue';
 import ShareIcon from '../components/icons/ShareIcon.vue';
 import ChartIcon from '../components/icons/ChartIcon.vue';
-import PagesIcon from '../components/icons/PagesIcon.vue';
-import PaletteIcon from '../components/icons/PaletteIcon.vue';
 import SectionIcon from 'vue-material-design-icons/CardText.vue';
 import InfoIcon from 'vue-material-design-icons/InformationOutline.vue';
-import PagesOnIcon from 'vue-material-design-icons/Grid.vue';
-import PagesOffIcon from 'vue-material-design-icons/GridOff.vue';
 import ArrowLeftIcon from '../components/icons/ArrowLeftIcon.vue';
 import RouteIcon from 'vue-material-design-icons/DirectionsFork.vue';
+// The ⋯ menu takes Material icons only: NcActionButton gives them, and only them, the width that lines its entries up.
+import PageIcon from 'vue-material-design-icons/FileDocumentOutline.vue';
+import PaletteIcon from 'vue-material-design-icons/Palette.vue';
+import GroupIcon from 'vue-material-design-icons/AccountGroup.vue';
+import RenameIcon from 'vue-material-design-icons/PencilOutline.vue';
+import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue';
 
 // Well above the lock waits (the save's, then the title rename's) with room for a big form on slow storage: only a save
 // that never answers is given up, and a given-up save is checked against the form (settleLostSave).
@@ -420,13 +460,13 @@ export default {
     PlusIcon,
     EyeIcon,
     PencilIcon,
-    CogIcon,
     ShareIcon,
     ChartIcon,
-    PagesIcon,
-    PagesOnIcon,
-    PagesOffIcon,
+    PageIcon,
     PaletteIcon,
+    GroupIcon,
+    RenameIcon,
+    DeleteIcon,
     ArrowLeftIcon,
     RouteIcon,
     SectionIcon,
@@ -528,6 +568,37 @@ export default {
     const hasPages = computed(() => {
       return Array.isArray(form.pages) && form.pages.length > 0;
     });
+
+    // When the labels do not fit, in any language or font, the top bar shows icons only and NcButton draws
+    // them square; they come back once the bar is as wide as they needed.
+    const topbar = ref(null);
+    const compactBar = ref(false);
+    let labelledWidth = 0;
+    let topbarObserver = null;
+    const fitTopbar = () => {
+      const bar = topbar.value;
+      if (!bar) return;
+      if (!compactBar.value && bar.scrollWidth > bar.clientWidth) {
+        labelledWidth = bar.scrollWidth;
+        compactBar.value = true;
+      } else if (compactBar.value && bar.clientWidth >= labelledWidth) {
+        compactBar.value = false;
+      }
+    };
+    onMounted(() => {
+      if (typeof ResizeObserver !== 'function' || !topbar.value) return;
+      topbarObserver = new ResizeObserver(fitTopbar);
+      // The parts too: a label that grows (a late font) does not resize the bar itself.
+      for (const element of [topbar.value, ...topbar.value.children]) topbarObserver.observe(element);
+    });
+    onBeforeUnmount(() => topbarObserver?.disconnect());
+
+    // One string, not two v-if blocks: NcActionButton reads its label from a plain text child only.
+    const pagesToggleLabel = computed(() => (hasPages.value
+      // TRANSLATORS: Verb: button that turns off splitting the form into pages
+      ? t('formvox', 'Disable pages')
+      // TRANSLATORS: Verb: button that splits the form into pages
+      : t('formvox', 'Enable pages')));
 
     // Computed: get questions for the current page
     const currentPageQuestions = computed({
@@ -753,67 +824,50 @@ export default {
       return items;
     });
 
-    const onDragEnd = (evt) => {
-      const newIndex = evt.newIndex;
-      if (newIndex === undefined) {
-        debouncedSave();
-        return;
-      }
-
-      const movedItem = form.questions[newIndex];
-      if (!movedItem) {
-        debouncedSave();
-        return;
-      }
-
-      // If a section was moved, bring its children along
-      if (movedItem.type === 'section') {
-        const sectionId = movedItem.id;
-        // Collect all children (they may now be scattered)
-        const children = form.questions.filter(q => q.sectionId === sectionId && q.id !== sectionId);
-        // Remove children from current positions
-        for (const child of children) {
-          const idx = form.questions.indexOf(child);
-          if (idx !== -1) form.questions.splice(idx, 1);
-        }
-        // Re-insert children right after the section header
-        const sectionPos = form.questions.indexOf(movedItem);
-        form.questions.splice(sectionPos + 1, 0, ...children);
-        debouncedSave();
-        return;
-      }
-
-      // For regular questions: auto-assign sectionId based on position
-      let sectionId = null;
-      for (let i = newIndex - 1; i >= 0; i--) {
-        const above = form.questions[i];
-        if (above.type === 'section') {
-          sectionId = above.id;
-          break;
-        }
-        if (above.sectionId) {
-          sectionId = above.sectionId;
-          break;
-        }
-        // Hit a standalone question — not in any section
-        break;
-      }
-
-      if (sectionId) {
-        const sectionIndex = form.questions.findIndex(q => q.id === sectionId);
-        if (sectionIndex < newIndex) {
-          movedItem.sectionId = sectionId;
-        } else {
-          delete movedItem.sectionId;
-        }
+    // The list the editor shows: the current page's, or the whole form's without pages.
+    const shownList = () => (hasPages.value ? currentPageQuestions.value : visibleFormQuestions.value);
+    const showOrder = (order) => {
+      if (hasPages.value) {
+        currentPageQuestions.value = order;
       } else {
-        delete movedItem.sectionId;
+        visibleFormQuestions.value = order;
       }
-
-      debouncedSave();
     };
 
-    const moveQuestionToSection = (currentIndex, sectionId) => {
+    // Positions count in the list as shown, so a drop in place leaves the generated questions where they are.
+    const onDragEnd = (evt) => {
+      const shown = shownList();
+      const newIndex = evt?.newIndex;
+      if (newIndex === undefined || newIndex < 0 || newIndex >= shown.length) {
+        debouncedSave();
+        return;
+      }
+      const order = settleMove(shown, newIndex);
+      if (order.some((q, i) => q !== shown[i])) {
+        showOrder(order);
+      } else {
+        debouncedSave();
+      }
+    };
+
+    // The move buttons and menu entries place an item as a drop there does.
+    const moveInList = (questionId, direction) => {
+      if (!canEdit.value) {
+        return;
+      }
+      const order = moveItem(shownList(), questionId, direction);
+      if (order) {
+        showOrder(order);
+      }
+    };
+
+    const moves = computed(() => movesOf(shownList()));
+
+    const moveQuestionToSection = (questionId, sectionId) => {
+      const currentIndex = getQuestionIndex(questionId);
+      if (currentIndex === -1) {
+        return;
+      }
       // Remove the question from its current position
       const [question] = form.questions.splice(currentIndex, 1);
 
@@ -908,34 +962,11 @@ export default {
       debouncedSave();
     };
 
-    const updateQuestion = (index, question) => {
-      form.questions[index] = question;
-      debouncedSave();
-    };
-
     // Conditions and routing on a deleted question would be refused by the server, so they go too.
     const forgetQuestion = (questionId) => {
       if (removeReferencesToQuestion(form, questionId) > 0) {
         showWarning(t('formvox', 'Conditions and page routing that used this question were removed too'));
       }
-    };
-
-    const deleteQuestion = (index) => {
-      const [removed] = form.questions.splice(index, 1);
-      if (removed) {
-        forgetQuestion(removed.id);
-      }
-      debouncedSave();
-    };
-
-    const duplicateQuestion = (index) => {
-      const original = form.questions[index];
-      const duplicate = {
-        ...JSON.parse(JSON.stringify(original)),
-        id: `q${uuidv4().split('-')[0]}`,
-      };
-      form.questions.splice(index + 1, 0, duplicate);
-      debouncedSave();
     };
 
     // Page management functions
@@ -1000,6 +1031,54 @@ export default {
       }
     };
 
+    // Only a press of the mouse or a finger gives the focus up; Enter, Space and assistive tools click without one and keep it.
+    let pressedByPointer = false;
+    // Firefox scrolls with the keys from the selection, which a press on plain text put there.
+    const placeCaret = (x, y) => {
+      const caret = document.caretPositionFromPoint?.(x, y);
+      if (caret) window.getSelection().collapse(caret.offsetNode, caret.offset);
+    };
+    const notePointerPress = (event) => {
+      pressedByPointer = true;
+      // A finger focuses the button only later, by a tap or a long press, and their click or menu gives that up.
+      if (event.pointerType === 'touch') return;
+      const { currentTarget: button, clientX, clientY } = event;
+      // The browser focuses the button after this listener, and a mouse press may end without a click: another button, or dragged off.
+      setTimeout(() => {
+        if (document.activeElement === button) button.blur();
+        // As any press on the plain tab's text did; a word the right button selected in the button stays.
+        if (!button.contains(window.getSelection().anchorNode)) placeCaret(clientX, clientY);
+      });
+    };
+    // A click leaves focus nowhere, as on the plain tab before, so Space scrolls after it and no ring shows.
+    const leaveFocus = (event) => {
+      const byPointer = pressedByPointer && event.detail > 0;
+      pressedByPointer = false;
+      if (!byPointer) return;
+      document.activeElement?.blur();
+      placeCaret(event.clientX, event.clientY);
+    };
+    // Chromium focuses the button for a finger's long press just before its menu, which brings no click; the menu key comes as a mouse.
+    const leaveFocusAfterHold = (event) => {
+      if (event.pointerType === 'touch') event.currentTarget.blur();
+    };
+
+    // Browsers leave a half-shown tab cut off when Tab reaches it, so scroll it in whole; a click leaves the strip be.
+    const revealFocusedTab = (event) => {
+      if (!event.target.matches(':focus-visible')) return;
+      const strip = event.currentTarget;
+      // The strip's padding is the room its end tabs get, and holds the ring and its halo.
+      const room = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+      const control = event.target.getBoundingClientRect();
+      const view = strip.getBoundingClientRect();
+      // Whole pixels, rounded outward, as browsers round scrollLeft and would cut off the halo's last pixel.
+      if (control.left - room < view.left) {
+        strip.scrollLeft -= Math.ceil(view.left - (control.left - room));
+      } else if (control.right + room > view.right) {
+        strip.scrollLeft += Math.ceil(control.right + room - view.right);
+      }
+    };
+
     // Page-aware question management
     const getQuestionIndex = (questionId) => {
       return form.questions.findIndex(q => q.id === questionId);
@@ -1009,6 +1088,7 @@ export default {
       const index = getQuestionIndex(questionId);
       if (index !== -1) {
         form.questions[index] = updatedQuestion;
+        keepRespondentEmailOn(form.questions, updatedQuestion);
         debouncedSave();
       }
     };
@@ -1031,6 +1111,8 @@ export default {
           ...JSON.parse(JSON.stringify(original)),
           id: `q${uuidv4().split('-')[0]}`,
         };
+        // The confirmation goes to one question: the original keeps it.
+        delete duplicate.useAsRespondentEmail;
         form.questions.splice(index + 1, 0, duplicate);
         // Also add to current page after the original
         if (hasPages.value) {
@@ -1042,71 +1124,6 @@ export default {
         }
         debouncedSave();
       }
-    };
-
-    const onQuestionDragEnd = (evt) => {
-      // The v-model on currentPageQuestions already updates page.questions
-      // ordering, but it doesn't touch sectionId — so dragging a question
-      // under a section header on a paged form didn't visually nest it (#88).
-      // Mirror the section-detect logic from onDragEnd, scoped to this page.
-      const newIndex = evt?.newIndex;
-      const page = form.pages[currentPageIndex.value];
-      const pageQuestions = currentPageQuestions.value;
-
-      if (newIndex === undefined || newIndex < 0 || newIndex >= pageQuestions.length) {
-        debouncedSave();
-        return;
-      }
-
-      const movedItem = pageQuestions[newIndex];
-      if (!movedItem) {
-        debouncedSave();
-        return;
-      }
-
-      // If a section was moved, bring its children along (they may have
-      // been scattered across the page by the drag).
-      if (movedItem.type === 'section' && page) {
-        const sectionId = movedItem.id;
-        const childIds = pageQuestions
-          .filter(q => q.sectionId === sectionId && q.id !== sectionId)
-          .map(q => q.id);
-
-        // Remove children from their current positions in the page.
-        page.questions = page.questions.filter(id => !childIds.includes(id));
-
-        // Re-insert children right after the section header.
-        const sectionPos = page.questions.indexOf(sectionId);
-        if (sectionPos !== -1) {
-          page.questions.splice(sectionPos + 1, 0, ...childIds);
-        }
-        debouncedSave();
-        return;
-      }
-
-      // Walk back through the page to find the nearest section header.
-      let sectionId = null;
-      for (let i = newIndex - 1; i >= 0; i--) {
-        const above = pageQuestions[i];
-        if (above.type === 'section') {
-          sectionId = above.id;
-          break;
-        }
-        if (above.sectionId) {
-          sectionId = above.sectionId;
-          break;
-        }
-        // Hit a standalone question — not in any section
-        break;
-      }
-
-      if (sectionId) {
-        movedItem.sectionId = sectionId;
-      } else {
-        delete movedItem.sectionId;
-      }
-
-      debouncedSave();
     };
 
     const moveQuestionToPage = (questionId, targetPageIndex) => {
@@ -1200,6 +1217,9 @@ export default {
       showPreview,
       currentPageIndex,
       hasPages,
+      pagesToggleLabel,
+      compactBar,
+      topbar,
       currentPageQuestions,
       publicPreviewUrl,
       canEdit,
@@ -1221,21 +1241,24 @@ export default {
       addSection,
       editorDisplayItems,
       onDragEnd,
+      moveInList,
+      moves,
+      noDragText,
       moveQuestionToSection,
       deleteSectionById,
       addQuestion,
-      updateQuestion,
-      deleteQuestion,
-      duplicateQuestion,
       togglePages,
       addPage,
       deletePage,
       renamePage,
+      notePointerPress,
+      leaveFocus,
+      leaveFocusAfterHold,
+      revealFocusedTab,
       getQuestionIndex,
       updateQuestionById,
       deleteQuestionById,
       duplicateQuestionById,
-      onQuestionDragEnd,
       moveQuestionToPage,
       updateBranding,
       viewResults,
@@ -1259,29 +1282,71 @@ export default {
 }
 
 .editor-topbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 0;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--color-border);
   position: sticky;
   top: 0;
   z-index: 5;
+  display: grid;
+  // Equal sides keep the switch in the middle; a side never gets narrower than its buttons.
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 56px;
+  padding: 8px 12px;
+  box-sizing: border-box;
   background: var(--color-main-background);
+  border-bottom: 1px solid var(--color-border);
 }
 
-.editor-topbar__tabs {
-  display: flex;
-  gap: 4px;
-  margin-left: 12px;
-}
-
-.editor-topbar__actions {
-  margin-left: auto;
+.editor-topbar__side {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.editor-topbar__actions {
+  justify-content: flex-end;
+}
+
+.editor-topbar__modes {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--border-radius-pill, 100px);
+  background: var(--color-background-hover);
+}
+
+.editor-topbar__mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  margin: 0;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--border-radius-pill, 100px);
+  background: transparent;
+  color: var(--color-main-text);
+  font: inherit;
+  font-weight: 600;
+  // A label that does not fit must overflow, not wrap, so the top bar sees it and shows icons.
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-background-dark);
+  }
+
+  // Core's focus ring skips .button-vue, so the switch draws its own.
+  &:focus-visible {
+    outline: 2px solid var(--color-main-text);
+    outline-offset: 2px;
+  }
+
+  &--on,
+  &--on:hover {
+    background: var(--color-primary-element);
+    color: var(--color-primary-element-text);
+  }
 }
 
 .save-error-banner {
@@ -1397,22 +1462,6 @@ export default {
   }
 }
 
-@media (max-width: 768px) {
-  .editor-topbar {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .editor-topbar__tabs {
-    margin-left: 0;
-    order: 2;
-    width: 100%;
-  }
-
-  .editor-topbar__actions {
-    flex-wrap: wrap;
-  }
-}
 
 .page-tabs {
   display: flex;
@@ -1426,10 +1475,7 @@ export default {
   .page-tab {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 8px 16px;
     background: transparent;
-    border: none;
     border-radius: var(--border-radius);
     cursor: pointer;
     white-space: nowrap;
@@ -1444,6 +1490,37 @@ export default {
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     }
 
+    // The button takes the tab's old padding, so the tabs look as before and its ring frames the title.
+    &__select {
+      display: flex;
+      align-items: center;
+      align-self: stretch;
+      gap: 8px;
+      margin: 0;
+      padding: 8px 16px;
+      background: transparent;
+      border: none;
+      border-radius: var(--border-radius);
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+
+      &:not(:last-child) {
+        padding-right: 8px;
+      }
+
+      // Held down by the mouse or a finger it keeps the tab's colour, as before; Nextcloud would turn a pressed button white.
+      &:active:not(:focus-visible) {
+        background: transparent;
+      }
+
+      // Inside the tab, as the tab strip scrolls and would cut off a ring outside it.
+      &:focus-visible {
+        outline: 2px solid var(--color-main-text);
+        outline-offset: -2px;
+      }
+    }
+
     .page-title {
       font-weight: 500;
     }
@@ -1453,8 +1530,14 @@ export default {
       color: var(--color-text-maxcontrast);
     }
 
+    // The arrow over the text, as before the button: Nextcloud gives a button's text the hand.
+    .page-title,
+    .page-question-count {
+      cursor: default;
+    }
+
     .page-actions {
-      margin-left: auto;
+      margin: 8px 16px 8px 0;
     }
   }
 }

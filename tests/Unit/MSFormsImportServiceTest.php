@@ -56,7 +56,7 @@ class MSFormsImportServiceTest extends TestCase {
 	/**
 	 * Make secureRandom->generate() deterministic: return a fixed marker per
 	 * call so ids are stable and inspectable. All generated ids begin with the
-	 * caller's prefix ('q', 'p', or the responder fingerprint fragment).
+	 * caller's prefix ('q' or 'p').
 	 */
 	private function stubSecureRandom(string $token = 'AAAAAAAA'): void {
 		$this->secureRandom->method('generate')->willReturn($token);
@@ -892,8 +892,7 @@ class MSFormsImportServiceTest extends TestCase {
 		// First response: anonymous, answer mapped to FormVox question id,
 		// unknown MS question dropped.
 		$r1 = $appended[0];
-		$this->assertSame('anonymous', $r1['respondent']['type']);
-		$this->assertStringStartsWith('ms-import:resp1', $r1['respondent']['fingerprint']);
+		$this->assertSame(['type' => 'anonymous'], $r1['respondent'], 'no fingerprint: nothing reads one (#176)');
 		$this->assertSame('2024-01-02T03:04:05Z', $r1['submitted_at']);
 		$this->assertCount(1, $r1['answers']);
 		$this->assertContains('hello', array_values($r1['answers']));

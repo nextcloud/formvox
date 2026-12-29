@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { translate, translatePlural } from '@nextcloud/l10n';
 import '@nextcloud/dialogs/style.css';
+import './styles/menus.css';
 import Respond from './views/Respond.vue';
 import { loadState } from '@nextcloud/initial-state';
 
@@ -10,6 +11,10 @@ const form = loadState('formvox', 'form');
 const branding = loadState('formvox', 'branding');
 // Only for a signed-in respondent of a form that sends confirmations: where theirs goes.
 const respondent = loadState('formvox', 'respondent', null);
+// Only for a signed-in visitor: whose draft this browser keeps.
+const draftOwner = loadState('formvox', 'draftOwner', '');
+// Only after the link password: the proof that submit and upload send back.
+const passwordToken = loadState('formvox', 'passwordToken', '');
 
 const app = createApp(Respond, {
   token,
@@ -17,6 +22,8 @@ const app = createApp(Respond, {
   form,
   branding,
   respondent,
+  draftOwner,
+  passwordToken,
 });
 
 // Make translation functions globally available. Call sites pass the app id

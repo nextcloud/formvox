@@ -236,6 +236,11 @@ class ChallengeService {
 		return hash_equals(hash_hmac('sha256', "pass:{$purpose}:{$parts[0]}:{$subject}", $this->hmacKey()), $parts[1]);
 	}
 
+	/** Whose draft a browser keeps: one value per account that does not show the next person the account's id. */
+	public function draftOwner(string $uid): string {
+		return substr(hash_hmac('sha256', "draft:{$uid}", $this->hmacKey()), 0, 32);
+	}
+
 	private function currentHourBucket(): string {
 		return (string)((int)floor(time() / 3600));
 	}

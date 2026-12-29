@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace OCA\FormVox\Controller;
 
 use OCA\FormVox\AppInfo\Application;
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Exception\RequestException;
 use OCA\FormVox\L10n\Translatable;
 use OCA\FormVox\Pdf\PdfMailPolicy;
 use OCA\FormVox\Service\AiFormGeneratorService;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\MicrosoftFormsAuthService;
 use OCA\FormVox\Service\TemplateService;
 use OCP\AppFramework\Controller;
@@ -28,6 +30,8 @@ class SettingsController extends Controller {
 		private TemplateService $templateService,
 		private PdfMailPolicy $pdfMailPolicy,
 		private IL10N $l,
+		private ExternalImagesPolicy $externalImagesPolicy,
+		private AuditLogger $auditLogger,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -69,6 +73,12 @@ class SettingsController extends Controller {
 	public function savePdf(bool $anonymous): DataResponse {
 		$anonymous = $anonymous && $this->pdfMailPolicy->sharedCache();
 		$this->config->setAppValue(Application::APP_ID, PdfMailPolicy::ANONYMOUS_SETTING, $anonymous ? '1' : '0');
+		// What was saved, which is off without a shared cache whatever was asked.
+		$this->auditLogger->log('formvox.pdf_settings.updated', $anonymous
+			? 'Anonymous respondents get the PDF of their response with the confirmation email'
+			: 'Anonymous respondents no longer get the PDF of their response with the confirmation email', [
+				'anonymous' => $anonymous,
+			]);
 		return new DataResponse(['anonymous' => $anonymous]);
 	}
 
@@ -77,10 +87,28 @@ class SettingsController extends Controller {
 	 */
 	public function saveEmbed(string $allowedDomains): DataResponse {
 		$this->config->setAppValue(Application::APP_ID, 'embed_allowed_domains', $allowedDomains);
+		$this->auditLogger->log('formvox.embed_domains.updated', 'Domains allowed to embed forms were set to %s', [
+			'allowedDomains' => implode(',', preg_split('/[\s,]+/', $allowedDomains, -1, PREG_SPLIT_NO_EMPTY) ?: []),
+		]);
 
 		return new DataResponse([
 			'success' => true,
 			'allowedDomains' => $allowedDomains,
+		]);
+	}
+
+	/**
+	 * Allow images from external websites in descriptions (admin only)
+	 */
+	public function saveExternalImages(bool $enabled): DataResponse {
+		$this->externalImagesPolicy->setEnabled($enabled);
+		$this->auditLogger->log('formvox.external_images.updated', $enabled ? 'Loading external images was turned on' : 'Loading external images was turned off', [
+			'enabled' => $enabled,
+		]);
+
+		return new DataResponse([
+			'success' => true,
+			'enabled' => $enabled,
 		]);
 	}
 
@@ -169,9 +197,18 @@ class SettingsController extends Controller {
 		$this->msFormsAuthService->setClientId($clientId);
 		$this->msFormsAuthService->setTenantId($tenantId);
 
+		$secretChanged = false;
 		if ($clientSecret !== null && $clientSecret !== '') {
 			$this->msFormsAuthService->setClientSecret($clientSecret);
+			$secretChanged = true;
 		}
+		$this->auditLogger->log('formvox.ms_forms_config.updated', $secretChanged
+			? 'Microsoft Forms import was set to client %s in tenant %s with a new client secret'
+			: 'Microsoft Forms import was set to client %s in tenant %s', [
+				'clientId' => $clientId,
+				'tenantId' => $tenantId,
+				'secretChanged' => $secretChanged,
+			]);
 
 		return new DataResponse([
 			'success' => true,

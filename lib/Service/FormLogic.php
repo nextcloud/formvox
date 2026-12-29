@@ -15,6 +15,8 @@ namespace OCA\FormVox\Service;
  * - Greater/less than: dates (YYYY-MM-DD…) as dates, numbers as numbers, anything else never matches.
  * - Pages: from the first, each page's first matching rule leads on, otherwise the next page; a page is not
  *   visited twice. A question on no page is shown on the last one.
+ * - A generated e-mail question no confirmation goes to any more is retired: never shown (RespondentEmailField).
+ * - A form that records who answered confirms to the account: the generated e-mail question is not asked.
  */
 class FormLogic {
 	private const NUMBER = '/^\s*-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/';
@@ -34,6 +36,7 @@ class FormLogic {
 			}
 		}
 		$pages = $this->pages($form, $questions);
+		$notAsked = $this->retired($form);
 
 		// Hiding one question can hide the next that depended on it; repeat until nothing changes.
 		$effective = $answers;
@@ -41,7 +44,7 @@ class FormLogic {
 		$visited = null;
 		for ($round = 0; $round <= count($questions); $round++) {
 			$visited = $pages === null ? null : $this->path($pages, $effective, $byId);
-			$hidden = $this->hidden($questions, $byId, $pages, $visited, $effective);
+			$hidden = $this->hidden($questions, $byId, $pages, $visited, $effective, $notAsked);
 			$next = array_diff_key($answers, $hidden);
 			if ($next === $effective) {
 				break;
@@ -75,6 +78,45 @@ class FormLogic {
 			$shown[] = $byPage[$pageId] ?? [];
 		}
 		return $shown;
+	}
+
+	/** @return array<string, true> the questions nobody is asked, kept for earlier answers: retired ones, and the generated one confirmsToAccount() skips */
+	public function retired(array $form): array {
+		$toAccount = self::confirmsToAccount($form);
+		$retired = [];
+		foreach (is_array($form['questions'] ?? null) ? $form['questions'] : [] as $q) {
+			if ((RespondentEmailField::isRetired($q) || ($toAccount && RespondentEmailField::isGenerated($q))) && is_scalar($q['id'] ?? null)) {
+				$retired[(string)$q['id']] = true;
+			}
+		}
+		return $retired;
+	}
+
+	/** Every respondent signs in: the form asks for it, or it records who answered. */
+	public static function requiresLogin(array $form): bool {
+		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
+		return !empty($settings['require_login']) || ($settings['anonymous'] ?? true) === false;
+	}
+
+	/** Only some people may answer: they sign in, and the form checks who. */
+	public static function isRestricted(array $form): bool {
+		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
+		return !empty($settings['allowed_users']) || !empty($settings['allowed_groups']);
+	}
+
+	/**
+	 * An anonymous form whose respondents sign in: one answer per account, recorded apart from the answers (#176).
+	 * Without login nothing on the server recognises a repeat.
+	 */
+	public static function countsPerAccount(array $form): bool {
+		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
+		return ($settings['anonymous'] ?? true) !== false && (!empty($settings['require_login']) || self::isRestricted($form));
+	}
+
+	/** The form records who answered, so the confirmation goes to the account; login alone does not, as an anonymous form never uses it. */
+	public static function confirmsToAccount(array $form): bool {
+		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
+		return !empty($settings['sendConfirmationEmail']) && ($settings['anonymous'] ?? true) === false;
 	}
 
 	/**
@@ -196,9 +238,10 @@ class FormLogic {
 	}
 
 	/**
+	 * @param array<string, true> $notAsked
 	 * @return array<string, true>
 	 */
-	private function hidden(array $questions, array $byId, ?array $pages, ?array $visited, array $answers): array {
+	private function hidden(array $questions, array $byId, ?array $pages, ?array $visited, array $answers, array $notAsked): array {
 		$onVisitedPage = null;
 		if ($pages !== null) {
 			$onVisitedPage = [];
@@ -217,6 +260,7 @@ class FormLogic {
 			$id = (string)$q['id'];
 			$section = is_scalar($q['sectionId'] ?? null) ? ($byId[(string)$q['sectionId']] ?? null) : null;
 			if (($onVisitedPage !== null && !isset($onVisitedPage[$id]))
+				|| isset($notAsked[$id])
 				|| (isset($q['showIf']) && !$this->evaluate($q['showIf'], $answers, $byId))
 				|| ($section !== null && isset($section['showIf']) && !$this->evaluate($section['showIf'], $answers, $byId))) {
 				$hidden[$id] = true;

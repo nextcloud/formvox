@@ -885,10 +885,8 @@ class MSFormsImportService {
 			$response = [
 				'id' => $this->generateResponseId(),
 				'submitted_at' => $msResponse['submitDate'] ?? date('c'),
-				'respondent' => [
-					'type' => 'anonymous',
-					'fingerprint' => 'ms-import:' . ($msResponse['id'] ?? $this->secureRandom->generate(16)),
-				],
+				// Nothing reads a fingerprint any more (#176), and an imported answer has no account to count.
+				'respondent' => ['type' => 'anonymous'],
 				'answers' => $answers,
 			];
 

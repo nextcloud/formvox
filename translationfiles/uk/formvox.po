@@ -18,7 +18,7 @@ msgid "'%1$s' is not an option of question '%2$s'"
 msgstr "'%1$s' не є варіантом запитання '%2$s'"
 
 msgid "\"{question}\" does not match the required format"
-msgstr "\"{question}\" не відповідає формату"
+msgstr "«{question}» не відповідає формату"
 
 msgid "(required)"
 msgstr "(необхідний)"
@@ -43,6 +43,9 @@ msgstr "{name} (автор)"
 
 msgid "{name} (you)"
 msgstr "{name} (ви)"
+
+msgid "{name} added"
+msgstr "Додано {name}"
 
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr "{name} більше не може відкрити цю форму й не отримує сповіщень."
@@ -70,6 +73,15 @@ msgstr "%d відповідей не імпортовано: недостатн�
 
 msgid "+ Add condition"
 msgstr "+ Додати умову"
+
+msgid "A confirmation will be sent to the email address of your account."
+msgstr "Підтвердження буде надіслано на адресу електронної пошти вашого облікового запису."
+
+msgid "A confirmation will be sent to the email address you enter."
+msgstr "Підтвердження буде надіслано на адресу електронної пошти, яку ви вкажете."
+
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
+msgstr "Підтвердження буде надіслано на адресу електронної пошти, яку ви вкажете. Залиште її порожньою, якщо не хочете його отримувати."
 
 msgid "A form can have at most %s questions"
 msgstr "Форма може містити щонайбільше %s запитань"
@@ -171,10 +183,10 @@ msgid "AI"
 msgstr "ШІ"
 
 msgid "AI could not generate \"{formTitle}\""
-msgstr "ШІ не може згенерувати \"{formTitle}\""
+msgstr "ШІ не може згенерувати «{formTitle}»"
 
 msgid "AI could not generate \"%1$s\""
-msgstr "ШІ не може згенерувати \"%1$s\""
+msgstr "ШІ не може згенерувати «%1$s»"
 
 msgid "AI did not generate any questions."
 msgstr "ШІ не згенерував жодного запитання."
@@ -183,10 +195,10 @@ msgid "AI did not generate any usable questions."
 msgstr "ШІ не згенерував жодного придатного запитання."
 
 msgid "AI finished generating \"{formTitle}\""
-msgstr "ШІ закінчив генерацію \"{formTitle}\""
+msgstr "ШІ закінчив генерацію «{formTitle}»"
 
 msgid "AI finished generating \"%1$s\""
-msgstr "ШІ закінчив генерацію \"%1$s\""
+msgstr "ШІ закінчив генерацію «%1$s»"
 
 msgid "AI form created. Check your notifications to open it."
 msgstr "ШІ форма створена. Перевірте сповіщення щоб відкрити форму."
@@ -262,6 +274,9 @@ msgstr "Всі відповіді видалено"
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
 msgstr "Дозволити ШІ додавати умовну логіку (showIf) до згенерованих запитань."
+
+msgid "Allow loading external images (loosens Content Security Policy)"
+msgstr "Дозволити завантаження зовнішніх зображень (послаблює Content Security Policy)"
 
 msgid "Allow multiple files"
 msgstr "Дозволити кілька файлів"
@@ -411,7 +426,7 @@ msgid "Block settings"
 msgstr "Налаштування блоку"
 
 msgid "Blue"
-msgstr "Блакитний"
+msgstr "Синій"
 
 msgid "Body (optional, default thanks the respondent)"
 msgstr "Текст (необов'язково, за замовчуванням містить подяку респонденту)"
@@ -583,6 +598,12 @@ msgstr "Скопійовано!"
 
 msgid "Copy"
 msgstr "Копіювати"
+
+msgid "Copy embed code"
+msgstr "Копіювати код для вбудовування"
+
+msgid "Copy link"
+msgstr "Копіювати посилання"
 
 msgid "Copy the Application (client) ID and the client secret value below"
 msgstr "Скопіюйте ідентифікатор програми (клієнта) та значення пароля клієнта, наведені нижче."
@@ -825,7 +846,7 @@ msgid "Dropdown select for longer option lists"
 msgstr "Випадаючий список для довгих переліків варіантів"
 
 msgid "Duplicate"
-msgstr "Дублікат"
+msgstr "Дублювати"
 
 msgid "e.g. .pdf, .docx, image/*"
 msgstr "наприклад, .pdf, .docx, image/*"
@@ -991,6 +1012,9 @@ msgstr "Налаштування експорту"
 
 msgid "Export PDFs (ZIP)"
 msgstr "Експортувати PDF (ZIP)"
+
+msgid "External images"
+msgstr "Зовнішні зображення"
 
 msgid "Extremely likely"
 msgstr "Надзвичайно ймовірно"
@@ -1499,6 +1523,9 @@ msgstr "менше ніж"
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr "Дозволити FormVox використовувати вбудований ШІ Nextcloud (TaskProcessing) для генерації форм за описом або завантаженим документом."
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr "Дозволяє описам форм показувати зображення, розміщені на інших вебсайтах. Тоді редактор форм і публічна сторінка форми можуть завантажувати зображення з будь-якої HTTPS-адреси. Зображення, завантажені до FormVox, працюють у будь-якому разі."
+
 msgid "Letters and numbers"
 msgstr "Букви та цифри"
 
@@ -1628,11 +1655,23 @@ msgstr "Мінімальна кількість виборів"
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr "Відсутній ключ API. Передайте заголовок X-FormVox-API-Key."
 
+msgid "Move down"
+msgstr "Перемістити вниз"
+
 msgid "Move to \"{section}\""
-msgstr "Перемістити в \"{section}\""
+msgstr "Перемістити в «{section}»"
 
 msgid "Move to {page}"
-msgstr "Перемістити на {page}"
+msgstr "Перемістити на сторінку «{page}»"
+
+msgid "Move to bottom"
+msgstr "Перемістити в кінець"
+
+msgid "Move to top"
+msgstr "Перемістити на початок"
+
+msgid "Move up"
+msgstr "Перемістити вгору"
 
 msgid "Multi-line text area for longer responses"
 msgstr "Багаторядкове текстове поле для розгорнутих відповідей"
@@ -1668,10 +1707,10 @@ msgid "New response link created — the previous link no longer works"
 msgstr "Створено нове посилання на відповідь — попереднє посилання більше не працює"
 
 msgid "New response to \"{formTitle}\" from {respondentName}"
-msgstr "Нова відповідь на \"{formTitle}\" від {respondentName}"
+msgstr "Нова відповідь на «{formTitle}» від {respondentName}"
 
 msgid "New response to \"%1$s\" from %2$s"
-msgstr "Нова відповідь на \"%1$s\" від %2$s"
+msgstr "Нова відповідь на «%1$s» від %2$s"
 
 msgid "New survey"
 msgstr "Нове опитування"
@@ -1804,6 +1843,9 @@ msgstr "Вимкнено, PDF для цієї форми не створюєть
 
 msgid "On external servers"
 msgstr "На зовнішніх серверах"
+
+msgid "One answer per account. Who gave which answer stays anonymous."
+msgstr "Одна відповідь на обліковий запис. Хто яку відповідь дав, залишається анонімним."
 
 msgid "Only an administrator can do this."
 msgstr "Це може зробити лише адміністратор."
@@ -2135,6 +2177,9 @@ msgstr "Перезавантажити"
 msgid "Remove"
 msgstr "Видалити"
 
+msgid "Remove {name}"
+msgstr "Видалити {name}"
+
 msgid "Remove file {name}"
 msgstr "Видалити файл {name}"
 
@@ -2188,6 +2233,9 @@ msgstr "Тип респондента"
 
 msgid "Respondent:"
 msgstr "Респондент:"
+
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
+msgstr "Респонденти отримують підтвердження на адресу, яку вказують у ньому; якщо залишити його порожнім, підтвердження не надсилається."
 
 msgid "Response %s"
 msgstr "Відповідь %s"
@@ -2333,6 +2381,9 @@ msgstr "Виберіть запитання …"
 msgid "Select value …"
 msgstr "Виберіть значення …"
 
+msgid "Send another answer"
+msgstr "Надіслати ще одну відповідь"
+
 msgid "Send report now"
 msgstr "Надіслати звіт зараз"
 
@@ -2341,6 +2392,9 @@ msgstr "Надсилання …"
 
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
 msgstr "Надсилання PDF анонімним респондентам потребує спільного кешу пам'яті (Redis або Memcached) для дотримання обмежень, тому його не можна ввімкнути."
+
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+msgstr "Надсилається лише якщо це дозволив адміністратор або якщо респондент, який увійшов у систему, вказує адресу власного облікового запису."
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
 msgstr "Надсилається респондентам, які увійшли в систему, на адресу електронної пошти їхнього облікового запису. Анонімні респонденти отримують його лише якщо це дозволив адміністратор."
@@ -2439,7 +2493,7 @@ msgid "Source document uploads are disabled by the administrator."
 msgstr "Завантаження вихідних документів вимкнено адміністратором."
 
 msgid "Spacer"
-msgstr "Розділювач (Відступ)"
+msgstr "Відступ"
 
 msgid "Speed"
 msgstr "Швидкість"
@@ -2583,7 +2637,7 @@ msgid "Text field with email validation"
 msgstr "Текстове поле з валідацією пошти"
 
 msgid "Thank you for filling in \"%s\".\n\nWe have received your response."
-msgstr "Дякуємо, що заповнили \"%s\".\n\nМи отримали вашу відповідь."
+msgstr "Дякуємо, що заповнили «%s».\n\nМи отримали вашу відповідь."
 
 msgid "Thank you for helping improve FormVox!"
 msgstr "Дякуємо, що допомагаєте покращувати FormVox!"
@@ -3011,6 +3065,9 @@ msgstr "Якими інструментами для створення форм
 msgid "Width:"
 msgstr "Ширина:"
 
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
+msgstr "Без входу лише браузер пам'ятає, що відповідь уже надіслано, і респондент усе одно може надіслати ще одну відповідь. Щоб була одна відповідь на особу, увімкніть «Вимагати вхід для відповіді»."
+
 msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
 msgstr "Без входу повторне надсилання розпізнається за мережею та браузером; колеги в одній мережі можуть виглядати як одна людина."
 
@@ -3062,6 +3119,9 @@ msgstr "У вас немає дозволу надсилати цю форму"
 msgid "You do not have permission to upload files to this form"
 msgstr "У вас немає дозволу завантажувати файли до цієї форми"
 
+msgid "You have already filled in this form in this browser."
+msgstr "Ви вже заповнили цю форму в цьому браузері."
+
 msgid "You have already submitted a response to this form"
 msgstr "Ви вже надіслали відповідь на цю форму"
 
@@ -3071,14 +3131,8 @@ msgstr "У вас ще немає форм. Спочатку створіть о
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr "У вас є доступ до цієї форми лише для читання. Зверніться до власника, щоб запросити дозволи на редагування."
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr "У вашому обліковому записі немає адреси електронної пошти, тому підтвердження надіслати неможливо."
-
 msgid "Your actual server URL"
 msgstr "Реальна URL-адреса вашого сервера"
-
-msgid "Your confirmation goes to {email}."
-msgstr "Ваше підтвердження буде надіслано на {email}."
 
 msgid "Your email address"
 msgstr "Ваша адреса електронної пошти"

@@ -180,22 +180,21 @@ The header image must be PNG, JPEG, GIF or WebP, at most 2 MB.
 
 Each form can have its own branding, or inherit from organization defaults.
 
-## Duplicate Prevention
+## One Answer per Person
 
-Prevent users from submitting multiple responses.
+Turn off **Allow multiple submissions** in the share dialog to take one answer per person. What that means depends on
+whether respondents sign in:
 
-### Methods
+- **Anonymous, without login:** FormVox cannot tell people apart, so colleagues on one network each answer as usual.
+  The browser remembers that it sent an answer: opened again in that browser, the form says *You have already filled
+  in this form in this browser.* with a button **Send another answer**. An embedded form is remembered apart from the
+  link. The share dialog says so under the switch.
+- **Anonymous, with Require login to respond or restricted to users or groups:** one answer per account. For answers
+  given since 1.6.1, who gave which answer stays anonymous; see
+  [Before 1.6.1](../admin/security.md#before-161) for older ones.
+- **Not anonymous:** one answer per account; the response shows who answered.
 
-- **Browser fingerprint** - Detect same browser/device
-- **Nextcloud user** - One submission per logged-in user
-- **Email verification** - Require email confirmation
-
-### Settings
-
-1. Open form settings
-2. Under **Submission settings**
-3. Enable duplicate prevention
-4. Choose the method
+See [One answer per person](../admin/security.md#one-answer-per-person) for how this is stored.
 
 ## Rate Limiting
 

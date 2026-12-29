@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Integration\Response;
 
-use OC\AppFramework\DependencyInjection\DIContainer;
-use OCA\FormVox\AppInfo\Application;
 use OCA\FormVox\BackgroundJob\SideEffectsJob;
 use OCA\FormVox\Pdf\ResponsePdf;
 use OCA\FormVox\Service\FormRepository;
@@ -16,9 +14,6 @@ use OCA\FormVox\Store\OutboxStore;
 use OCA\FormVox\Tests\Integration\IntegrationTestCase;
 use OCP\App\IAppManager;
 use OCP\BackgroundJob\IJobList;
-use OCP\Http\Client\IClient;
-use OCP\Http\Client\IClientService;
-use OCP\Http\Client\IResponse;
 use OCP\IDBConnection;
 use OCP\Server;
 
@@ -196,35 +191,6 @@ class SideEffectsIntegrationTest extends IntegrationTestCase {
 		$this->assertSame($kept->getMTime(), strtotime($payload['pdf']['generated_at']), 'when the kept file was written');
 		$this->assertSame(hash('sha256', $kept->getContent()), $payload['pdf']['sha256']);
 		$this->assertStringEndsWith('/forms/' . $fileId . '/responses/' . $response['id'] . '/pdf', $payload['pdf']['url']);
-	}
-
-	/**
-	 * Run the form's job with a receiver that keeps what it is sent. The job is built in a container of its own, so the
-	 * webhooks it sends go to this receiver and nothing else in the suite is touched.
-	 *
-	 * @return list<array{body: string, headers: array<string, string>}>
-	 */
-	private function runJobWithReceiver(int $fileId): array {
-		$received = [];
-		$client = $this->createMock(IClient::class);
-		$client->method('post')->willReturnCallback(function (string $url, array $options) use (&$received) {
-			$received[] = ['body' => $options['body'], 'headers' => $options['headers']];
-			return $this->createMock(IResponse::class);
-		});
-		$clients = $this->createMock(IClientService::class);
-		$clients->method('newClient')->willReturn($client);
-		$own = \OC::$server->getRegisteredAppContainer(Application::APP_ID);
-		try {
-			$container = new DIContainer(Application::APP_ID);
-			$container->registerService(IClientService::class, fn () => $clients);
-			/** @var SideEffectsJob $job */
-			$job = $container->get(SideEffectsJob::class);
-			$job->setArgument(['fileId' => $fileId]);
-			$job->start(Server::get(IJobList::class));
-		} finally {
-			\OC::$server->registerAppContainer(Application::APP_ID, $own);
-		}
-		return $received;
 	}
 
 	/** Two tries of one submission reach the lock: the second finds the first there and stores nothing (review 3a-5). */

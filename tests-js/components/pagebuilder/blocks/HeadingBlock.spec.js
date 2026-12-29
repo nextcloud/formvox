@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import HeadingBlock from '@/components/pagebuilder/blocks/HeadingBlock.vue'
+import { contrastBetween } from '@/utils/contrast.js'
 
 const make = (block, props = {}) => mount(HeadingBlock, { props: { block, ...props } })
 
@@ -35,8 +36,26 @@ describe('HeadingBlock', () => {
 	})
 
 	it('applies a color style when set', () => {
-		const w = make({ settings: { text: 'X', color: 'rgb(9, 9, 9)' } })
-		expect(w.get('h1').attributes('style')).toContain('color: rgb(9, 9, 9)')
+		const w = make({ settings: { text: 'X', color: '#090909' } })
+		expect(w.get('h1').attributes('style')).toContain('color: #090909')
+	})
+
+	it("keeps the owner's colour where it reads on the page", () => {
+		const w = make({ settings: { text: 'X', color: '#1d3557' } }, { globalStyles: { page: '#f0f0f0' } })
+		expect(w.get('h1').attributes('style')).toContain('color: #1d3557')
+	})
+
+	it("shades the owner's colour that does not read on the page", () => {
+		// #1d3557 on the theme's blue page measured 2.02:1.
+		const w = make({ settings: { text: 'X', color: '#1d3557' } }, { globalStyles: { page: '#00679e' } })
+		const color = w.get('h1').attributes('style').match(/color: (#[0-9a-f]{6})/)[1]
+		expect(color).not.toBe('#1d3557')
+		expect(contrastBetween(color, '#00679e')).toBeGreaterThanOrEqual(4.5)
+	})
+
+	it('drops its colour under high contrast, and a colour that is not hex', () => {
+		expect(make({ settings: { text: 'X', color: '#1d3557' } }, { globalStyles: { plain: true, page: '#ffffff' } }).get('h1').attributes('style')).toBeUndefined()
+		expect(make({ settings: { text: 'X', color: 'navy' } }).get('h1').attributes('style')).toBeUndefined()
 	})
 
 	it('has no color style when color is not set', () => {

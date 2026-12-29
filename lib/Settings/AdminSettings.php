@@ -7,6 +7,7 @@ namespace OCA\FormVox\Settings;
 use OCA\FormVox\AppInfo\Application;
 use OCA\FormVox\Pdf\PdfMailPolicy;
 use OCA\FormVox\Service\BrandingService;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\MicrosoftFormsAuthService;
 use OCA\FormVox\Service\StatisticsService;
 use OCA\FormVox\Service\TelemetryService;
@@ -25,6 +26,7 @@ class AdminSettings implements ISettings {
 		private TelemetryService $telemetryService,
 		private MicrosoftFormsAuthService $msFormsAuthService,
 		private PdfMailPolicy $pdfMailPolicy,
+		private ExternalImagesPolicy $externalImagesPolicy,
 	) {
 	}
 
@@ -44,6 +46,8 @@ class AdminSettings implements ISettings {
 			'anonymous' => $this->pdfMailPolicy->anonymousAllowed(),
 			'sharedCache' => $this->pdfMailPolicy->sharedCache(),
 		]);
+
+		$this->initialState->provideInitialState('externalImages', $this->externalImagesPolicy->isEnabled());
 
 		// Provide Microsoft Forms import settings
 		$this->initialState->provideInitialState('msFormsSettings', [

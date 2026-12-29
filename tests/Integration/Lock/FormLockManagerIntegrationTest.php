@@ -10,6 +10,7 @@ use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormLockManager;
 use OCA\FormVox\Service\FormWriteGuard;
 use OCA\FormVox\Service\OwnWrites;
+use OCA\FormVox\Service\SilentFiles;
 use OCA\FormVox\Tests\Integration\IntegrationTestCase;
 use OCP\Files\File;
 use OCP\ICacheFactory;
@@ -51,6 +52,7 @@ class FormLockManagerIntegrationTest extends IntegrationTestCase {
 			Server::get(FormWriteGuard::class),
 			new DecodedForms(),
 			$this->otherLock(),
+			Server::get(SilentFiles::class),
 			0.3,
 		);
 	}

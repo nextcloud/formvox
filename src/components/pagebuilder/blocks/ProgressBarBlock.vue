@@ -1,8 +1,8 @@
 <template>
   <div class="block-progress-bar" :class="alignmentClass">
     <div class="progress-container">
-      <div class="progress-bar" :style="progressStyle">
-        <span v-if="block.settings.showPercentage" class="progress-text">
+      <div class="progress-bar" :class="{ 'has-percentage': block.settings.showPercentage }" :style="progressStyle">
+        <span v-if="block.settings.showPercentage" class="progress-text" :style="{ color: progressTextColor }">
           {{ displayProgress }}%
         </span>
       </div>
@@ -13,6 +13,7 @@
 
 <script>
 import { computed } from 'vue';
+import { isHexColour, textOnFill } from '@/utils/contrast';
 
 export default {
   name: 'ProgressBarBlock',
@@ -29,12 +30,22 @@ export default {
       return props.block.settings.progress ?? props.block.settings.demoProgress ?? 50;
     });
 
+    // Without a colour of its own the bar takes the accent, the theme's when branding sets none.
+    const ownColor = computed(() => {
+      const own = (colour) => (!props.globalStyles.plain && isHexColour(colour) ? colour : null);
+      return own(props.block.settings.color) || own(props.globalStyles.primaryColor);
+    });
+
     const progressStyle = computed(() => ({
       width: `${displayProgress.value}%`,
-      backgroundColor: props.block.settings.color || props.globalStyles.primaryColor || '#0082c9',
+      backgroundColor: ownColor.value || 'var(--color-primary-element)',
     }));
 
-    return { alignmentClass, displayProgress, progressStyle };
+    const progressTextColor = computed(() => (ownColor.value
+      ? textOnFill(ownColor.value)
+      : 'var(--color-primary-element-text)'));
+
+    return { alignmentClass, displayProgress, progressStyle, progressTextColor };
   },
 };
 </script>
@@ -63,10 +74,14 @@ export default {
     justify-content: center;
     transition: width 0.3s ease;
     border-radius: var(--border-radius-large);
+
+    // Wide enough for its percentage, which would otherwise spill onto the track in a colour chosen for the bar.
+    &.has-percentage {
+      min-width: 3em;
+    }
   }
 
   .progress-text {
-    color: white;
     font-size: 12px;
     font-weight: 500;
   }

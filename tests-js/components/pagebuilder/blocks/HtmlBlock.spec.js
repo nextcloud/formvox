@@ -23,6 +23,26 @@ describe('HtmlBlock', () => {
 		expect(w.html()).toContain('cell')
 	})
 
+	it('styles its content like Markdown, so lists and italics show', () => {
+		const w = make({ settings: { content: '<p>One<br>Two</p><ul><li><em>Item</em></li></ul>' } })
+		const content = w.get('.block-html > div')
+		expect(content.classes()).toContain('fv-markdown')
+		// Its headings stay Nextcloud's, as before Markdown styles reached the block.
+		expect(content.classes()).toContain('fv-markdown--html')
+		expect(content.find('br').exists()).toBe(true)
+		expect(content.find('ul > li > em').text()).toBe('Item')
+	})
+
+	it('drops text and background colours under high contrast, and keeps the rest of the style', () => {
+		// The wrapper: happy-dom drops the outermost element.
+		const content = '<div><p style="color: #ffeb3b; background-color: #000080; font-weight: 700">x</p></div>'
+		expect(make({ settings: { content } }).html()).toContain('color: #ffeb3b')
+		const plain = make({ settings: { content } }, { globalStyles: { plain: true } }).html()
+		expect(plain).not.toContain('#ffeb3b')
+		expect(plain).not.toContain('#000080')
+		expect(plain).toContain('font-weight: 700')
+	})
+
 	it('shows the placeholder in edit mode when content is empty', () => {
 		const w = make({ settings: {} }, { editMode: true })
 		expect(w.get('.placeholder').text()).toBe('Enter HTML in settings')

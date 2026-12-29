@@ -3,7 +3,7 @@
     <template v-if="editMode">
       <div v-if="block.settings.imageUrl" class="image-preview">
         <img :src="block.settings.imageUrl" :alt="block.settings.alt || ''" />
-        <NcButton type="error" @click="removeImage">
+        <NcButton variant="error" @click="removeImage">
           {{ t('formvox', 'Remove') }}
         </NcButton>
       </div>

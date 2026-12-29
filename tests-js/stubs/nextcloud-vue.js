@@ -42,7 +42,7 @@ function inputStub(name) {
 	})
 }
 
-function containerStub(name) {
+function containerStub(name, { passEvent = false } = {}) {
 	return defineComponent({
 		name,
 		inheritAttrs: false,
@@ -51,7 +51,7 @@ function containerStub(name) {
 			return () => h('div', {
 				...attrs,
 				'data-stub': name,
-				onClick: () => emit('click'),
+				onClick: (event) => (passEvent ? emit('click', event) : emit('click')),
 			}, slots.default ? slots.default() : [])
 		},
 	})
@@ -71,7 +71,8 @@ export const NcButton = containerStub('NcButton')
 export const NcModal = containerStub('NcModal')
 export const NcDialog = containerStub('NcDialog')
 export const NcActions = containerStub('NcActions')
-export const NcActionButton = containerStub('NcActionButton')
+// Hands its listener the click event, as the real one does, so a .stop on it works.
+export const NcActionButton = containerStub('NcActionButton', { passEvent: true })
 export const NcActionSeparator = containerStub('NcActionSeparator')
 export const NcLoadingIcon = containerStub('NcLoadingIcon')
 export const NcEmptyContent = containerStub('NcEmptyContent')

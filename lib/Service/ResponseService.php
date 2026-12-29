@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Service;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Security\FormSanitizer;
 use OCP\Files\File;
 use OCP\Files\NotFoundException;
@@ -26,30 +27,35 @@ class ResponseService {
 		private ICrypto $crypto,
 		private FormSanitizer $sanitizer,
 		private ResponseRules $rules,
+		private AuditLogger $auditLogger,
+		private FormLogic $logic = new FormLogic(),
 	) {
 	}
 
 	/**
-	 * A response on an anonymous form. $accountId is the respondent when the form makes them sign in:
-	 * never stored, only used to recognise a repeat.
+	 * A response on an anonymous form. $accountId is the respondent when the form makes them sign in: never stored,
+	 * only counted once per account, apart from the answer (FormLogic::countsPerAccount). Nothing of the network or
+	 * browser is kept, so $request is not read (#176).
+	 *
+	 * @param string|null $target ConfirmationMail::TO_OWN for a signed-in respondent who typed their account's own address
 	 */
-	/** @param string|null $signedInAs the account of a respondent who is signed in, though not named in the response */
-	public function submitAnonymousWithForm(int $fileId, array $form, array $answers, IRequest $request, ?string $accountId = null, ?string $submissionId = null, ?string $timezone = null, ?string $signedInAs = null): array {
-		return $this->submitPublic($fileId, $form, $answers, [
-			'type' => 'anonymous',
-			'fingerprint' => $this->fingerprint($fileId, $request, $accountId),
-		], $submissionId, $timezone, $signedInAs ?? $accountId);
+	public function submitAnonymousWithForm(int $fileId, array $form, array $answers, IRequest $request, ?string $accountId = null, ?string $submissionId = null, ?string $timezone = null, ?string $target = null): array {
+		// The confirmation goes to the typed address only, so what is queued names no account.
+		return $this->submitPublic($fileId, $form, $answers, ['type' => 'anonymous'], $submissionId, $timezone, null,
+			$target === ConfirmationMail::TO_OWN ? $target : null, $accountId === null ? null : $this->accountKey($fileId, $accountId));
 	}
 
 	/**
 	 * A response that carries who answered; the share link already admitted them, so they need no rights on the file (#77).
+	 *
+	 * @param string|null $target where their confirmation goes (ConfirmationMail::target())
 	 */
-	public function submitAuthenticated(int $fileId, array $form, array $answers, string $userId, string $displayName, ?string $submissionId = null, ?string $timezone = null): array {
+	public function submitAuthenticated(int $fileId, array $form, array $answers, string $userId, string $displayName, ?string $submissionId = null, ?string $timezone = null, ?string $target = null): array {
 		return $this->submitPublic($fileId, $form, $answers, [
 			'type' => 'user',
 			'user_id' => $userId,
 			'display_name' => $displayName,
-		], $submissionId, $timezone, $userId);
+		], $submissionId, $timezone, $userId, $target);
 	}
 
 	/**
@@ -76,17 +82,22 @@ class ResponseService {
 	 * @throws InvalidAnswerException|ResponseRefusedException|NotFoundException
 	 */
 	public function updateViaApi(int $fileId, File $file, array $form, string $responseId, array $answers, array $keyConfig): array {
-		$answers = $this->answers->validate($form, $answers, fn () => $file);
+		$sent = $answers;
+		$answers = $this->answers->validate($form, $sent, fn () => $file);
 		$quiz = $this->isQuizMode($form);
-		$updated = $this->responsePersistence->update($file, $responseId, function (array $response) use ($answers, $keyConfig, $form, $quiz) {
-			$response['answers'] = $answers;
+		$retired = $this->logic->retired($form);
+		$updated = $this->responsePersistence->update($file, $responseId, function (array $response) use ($answers, $sent, $keyConfig, $form, $quiz, $retired) {
+			$stored = is_array($response['answers'] ?? null) ? $response['answers'] : [];
+			// An old address can be corrected or erased (GDPR); one the update leaves out or sends back as read stays as it was.
+			$named = $this->answers->retiredAnswers($form, $sent, $stored);
+			$response['answers'] = $answers + $named + array_intersect_key($stored, $retired);
 			$response['updated_at'] = (new \DateTime())->format(\DateTime::ATOM);
 			$response['updated_by'] = 'api:' . ($keyConfig['id'] ?? 'unknown');
 			if ($quiz) {
 				$response['score'] = $this->calculateScore($form, $answers);
 			}
 			return $response;
-		});
+		}, $sent);
 
 		// Its webhook follows from the background job, in order after the response's own created.
 		return $updated;
@@ -112,16 +123,22 @@ class ResponseService {
 	 */
 	public function deleteAllResponses(int $fileId, File $file): void {
 		// Each deleted response's webhook follows from the background job.
-		$this->responsePersistence->deleteAll($file);
+		$removed = $this->responsePersistence->deleteAll($file);
+		$this->auditLogger->log('formvox.responses.deleted', 'All %s responses of form %s were deleted', [
+			'count' => count($removed[0]),
+			'fileId' => $fileId,
+		]);
 	}
 
 	/**
 	 * The shared way in for the form page: answers checked, rules asked now for a clear answer and again under the lock.
 	 *
+	 * @param string|null $account the signed-in respondent's account: the confirmation goes to its address
+	 * @param string|null $target where their confirmation goes, kept with what the response sets off
+	 * @param string|null $participant the account's key on a form that counts per account, never stored with the response
 	 * @throws InvalidAnswerException|ResponseRefusedException
 	 */
-	/** @param string|null $account the signed-in respondent's account: the confirmation goes to its address */
-	private function submitPublic(int $fileId, array $form, array $answers, array $respondent, ?string $submissionId = null, ?string $timezone = null, ?string $account = null): array {
+	private function submitPublic(int $fileId, array $form, array $answers, array $respondent, ?string $submissionId = null, ?string $timezone = null, ?string $account = null, ?string $target = null, ?string $participant = null): array {
 		// A retry of a submission that was stored: the same answer, before any rule could refuse it as a second one.
 		$submission = SubmissionIds::of($submissionId, $answers);
 		$seen = $this->responsePersistence->submitted($fileId, $form, $submission);
@@ -131,10 +148,10 @@ class ResponseService {
 		}
 		$answers = $this->answers->validate($form, $answers, fn () => $this->fileLocator->getFileByIdPublicForWrite($fileId));
 		$response = $this->newResponse($form, $answers, $respondent, $timezone);
-		$this->rules->assertNew($form, $response);
+		$this->rules->assertNew($form, $response, $participant);
 		// Webhooks, notifications and the confirmation email follow from a background job: the respondent has their
 		// answer without waiting for a slow receiver or mail server (7a, 3a-4).
-		return $this->responsePersistence->appendResponsePublic($fileId, $response, [ResponseOutbox::WEBHOOKS, ResponseOutbox::NOTIFY, ResponseOutbox::MAIL], $this->l->getLanguageCode(), $submission, $account !== null, $account);
+		return $this->responsePersistence->appendResponsePublic($fileId, $response, [ResponseOutbox::WEBHOOKS, ResponseOutbox::NOTIFY, ResponseOutbox::MAIL], $this->l->getLanguageCode(), $submission, $account !== null, $account, $target, $participant);
 	}
 
 	private function newResponse(array $form, array $answers, array $respondent, ?string $timezone = null): array {
@@ -361,7 +378,7 @@ class ResponseService {
 			$response['id'],
 			$response['submitted_at'],
 			$response['respondent']['type'] ?? (($response['source'] ?? '') === 'api' ? 'api' : 'anonymous'),
-			// The fingerprint only tells the server about repeats; it is not a respondent (M13).
+			// An older response's fingerprint only told the server about repeats; it is not a respondent (M13).
 			$response['respondent']['user_id'] ?? '',
 		];
 
@@ -650,15 +667,12 @@ class ResponseService {
 	}
 
 	/**
-	 * Recognises a repeat without recording who it was: keyed with the server's secret and the form, and
-	 * without the share token, so a new link does not reset it (M13, L5). A signed-in respondent of an
-	 * anonymous form counts per account (M34); anyone else per network and browser.
+	 * Recognises an account's repeat without naming it: keyed with the server's secret and the form, and without the
+	 * share token, so a new link does not reset it (M13, L5, M34). The same input as before #176, so earlier
+	 * respondents stay recognised.
 	 */
-	private function fingerprint(int $fileId, IRequest $request, ?string $accountId): string {
-		$subject = $accountId !== null
-			? 'account|' . $accountId
-			: 'request|' . $request->getRemoteAddress() . '|' . $request->getHeader('User-Agent');
-		return 'v2:' . bin2hex($this->crypto->calculateHMAC($fileId . '|' . $subject));
+	private function accountKey(int $fileId, string $accountId): string {
+		return 'v2:' . bin2hex($this->crypto->calculateHMAC($fileId . '|account|' . $accountId));
 	}
 
 	/**

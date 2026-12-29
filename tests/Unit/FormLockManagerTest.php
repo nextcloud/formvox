@@ -11,6 +11,7 @@ use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormLockManager;
 use OCA\FormVox\Service\FormWriteGuard;
 use OCA\FormVox\Service\OwnWrites;
+use OCA\FormVox\Service\SilentFiles;
 use OCA\FormVox\Store\SecretOverlay;
 use OCA\FormVox\Store\StoredForm;
 use OCA\FormVox\Tests\Unit\Support\Fake\Redis;
@@ -44,12 +45,12 @@ class FormLockManagerTest extends TestCase {
 		$this->cache = new Redis();
 	}
 
-	private function manager(?DecodedForms $decoded = null, float $wait = 0.3, ?SecretOverlay $secrets = null): FormLockManager {
+	private function manager(?DecodedForms $decoded = null, float $wait = 0.3, ?SecretOverlay $secrets = null, ?SilentFiles $silent = null): FormLockManager {
 		$cacheFactory = $this->createMock(ICacheFactory::class);
 		$cacheFactory->method('createLocking')->willReturn($this->cache);
 		$lock = new FormLock($cacheFactory, $this->createMock(IDBConnection::class), $this->createMock(LoggerInterface::class));
 		$guard = new FormWriteGuard($this->createMock(IManager::class), $this->createMock(\OCP\IConfig::class), $this->createMock(LoggerInterface::class));
-		return new FormLockManager($this->userSession, $this->ownWrites, $guard, $decoded ?? new DecodedForms(), $lock, $wait, $secrets);
+		return new FormLockManager($this->userSession, $this->ownWrites, $guard, $decoded ?? new DecodedForms(), $lock, $silent ?? $this->createMock(SilentFiles::class), $wait, $secrets);
 	}
 
 	/** The overlay of a form in the database: its row, and secrets that pass through unchanged. */
@@ -268,6 +269,61 @@ class FormLockManagerTest extends TestCase {
 
 		$this->assertCount(1, $written);
 		$this->assertArrayNotHasKey('modified_at', json_decode($written[0], true));
+	}
+
+	/** Housekeeping nobody did goes to the storage itself, with the file's time kept: never through the node, which tells everyone. */
+	public function testSilentHousekeepingIsWrittenBelowNextcloudsFileEvents(): void {
+		$content = '{"responses":[{"id":"r1"}],"title":"T"}';
+		$storage = $this->createMock(IStorage::class);
+		$storage->method('file_get_contents')->willReturn($content);
+		$storage->method('free_space')->willReturn(-3);
+		$storage->method('filesize')->willReturn(false);
+		$file = $this->createMock(File::class);
+		$file->method('getId')->willReturn(1);
+		$file->method('getStorage')->willReturn($storage);
+		$file->method('getInternalPath')->willReturn('files/form.fvform');
+		$file->method('getMTime')->willReturn(1700000000);
+		$file->expects($this->never())->method('putContent');
+		$file->expects($this->never())->method('touch');
+		$written = [];
+		$silent = $this->createMock(SilentFiles::class);
+		$silent->expects($this->once())->method('write')->willReturnCallback(function (File $to, string $bytes, ?int $mtime) use ($file, &$written): void {
+			$this->assertSame($file, $to);
+			$written[] = [$bytes, $mtime];
+		});
+
+		$this->manager(silent: $silent)->mutateFormFileWithLock($file, function (array &$form): void {
+			$form['responses'] = [];
+		}, stamp: false, counted: true, silent: true);
+
+		$this->assertCount(1, $written);
+		$this->assertSame([], json_decode($written[0][0], true)['responses']);
+		$this->assertSame(1700000000, $written[0][1]);
+		$this->assertSame(['acquire', 'release'], $this->cache->log);
+	}
+
+	/** Nextcloud's lock on the file, held by a reader, is waited for on a silent write as on any other. */
+	public function testASilentWriteWaitsForAReaderOfTheFile(): void {
+		$storage = $this->createMock(IStorage::class);
+		$storage->method('file_get_contents')->willReturn('{"a":1}');
+		$storage->method('filesize')->willReturn(false);
+		$file = $this->createMock(File::class);
+		$file->method('getId')->willReturn(1);
+		$file->method('getStorage')->willReturn($storage);
+		$file->method('getInternalPath')->willReturn('files/form.fvform');
+		$attempts = 0;
+		$silent = $this->createMock(SilentFiles::class);
+		$silent->method('write')->willReturnCallback(function () use (&$attempts): void {
+			if (++$attempts < 3) {
+				throw new LockedException('files/form.fvform');
+			}
+		});
+
+		$this->manager(silent: $silent)->mutateFormFileWithLock($file, function (array &$form): void {
+			$form['a'] = 2;
+		}, silent: true);
+
+		$this->assertSame(3, $attempts);
 	}
 
 	/** What this request already read is not decoded again under the lock, when the bytes are the same. */

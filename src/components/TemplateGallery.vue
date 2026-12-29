@@ -3,7 +3,7 @@
 		<div class="template-gallery__header">
 			<h3 class="template-gallery__title">{{ t('formvox', 'New form') }}</h3>
 			<NcButton
-				type="tertiary"
+				variant="tertiary"
 				:aria-expanded="!isCollapsed"
 				@click="toggleCollapsed"
 			>

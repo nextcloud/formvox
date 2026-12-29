@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Unit\Controller;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Controller\IntegrationController;
 use OCA\FormVox\Security\FormAccessDeniedException;
 use OCA\FormVox\Security\FormPermission;
@@ -11,6 +12,7 @@ use OCA\FormVox\Service\ApiKeyService;
 use OCA\FormVox\Service\FormAccessService;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\WebhookService;
+use OCA\FormVox\Tests\Unit\Support\AuditContract;
 use OCP\AppFramework\Http;
 use OCP\Files\File;
 use OCP\IRequest;
@@ -30,6 +32,9 @@ class IntegrationControllerTest extends TestCase {
 	private bool $canDownload = true;
 	/** Settings the last mutateSettings() call wrote; null while nothing was written. */
 	private ?array $written = null;
+	/** @var list<array{string, array}> operation and parameters of each audit log entry */
+	private array $logged = [];
+	private AuditLogger $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -39,6 +44,11 @@ class IntegrationControllerTest extends TestCase {
 		$this->webhookService = $this->createMock(WebhookService::class);
 		$this->userSession = $this->createMock(IUserSession::class);
 		$this->access = $this->createMock(FormAccessService::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
+		$this->auditLogger->method('log')->willReturnCallback(function (string $operation, string $message, array $parameters): void {
+			AuditContract::assertHolds($operation, $message, $parameters);
+			$this->logged[] = [$operation, $parameters];
+		});
 		$this->access->method('getFile')->willReturn($this->createMock(File::class));
 		$this->access->method('allows')->willReturnCallback(fn (File $file, string $permission) => $permission === FormPermission::DOWNLOAD ? $this->canDownload : true);
 
@@ -54,7 +64,8 @@ class IntegrationControllerTest extends TestCase {
 			$this->apiKeyService,
 			$this->webhookService,
 			$this->userSession,
-			$this->access
+			$this->access,
+			$this->auditLogger
 		);
 	}
 
@@ -437,5 +448,112 @@ class IntegrationControllerTest extends TestCase {
 			'write_responses' => 'Create and update responses',
 			'delete_responses' => 'Delete responses',
 		], $resp->getData());
+	}
+
+	// ---- audit log ---------------------------------------------------------
+
+	public function testCreatingAnApiKeyIsAuditLoggedWithoutTheKey(): void {
+		$this->apiKeyService->method('generateKey')->willReturn(['id' => 'kid1', 'hash' => 'HASH', 'key' => 'PLAINKEY']);
+		$this->givenStoredSettings([]);
+
+		$this->controller()->createApiKey(1, 'MyKey', ['read_form', 'read_responses']);
+
+		$this->assertSame([['formvox.api_key.created', ['keyId' => 'kid1', 'name' => 'MyKey', 'permissions' => 'read_form,read_responses', 'fileId' => 1]]], $this->logged);
+	}
+
+	public function testDeletingAnApiKeyIsAuditLogged(): void {
+		$this->givenStoredSettings(['api_keys' => [['id' => 'gone']]]);
+
+		$this->controller()->deleteApiKey(1, 'gone');
+
+		$this->assertSame([['formvox.api_key.deleted', ['keyId' => 'gone', 'fileId' => 1]]], $this->logged);
+	}
+
+	public function testDeletingAMissingApiKeyIsNotAuditLogged(): void {
+		$this->givenStoredSettings(['api_keys' => [['id' => 'other']]]);
+
+		$this->controller()->deleteApiKey(1, 'missing');
+
+		$this->assertSame([], $this->logged);
+	}
+
+	public function testCreatingAWebhookIsAuditLoggedWithItsHostOnly(): void {
+		$this->stubWebhookParams('https://user:pw@hooks.example.com/path?token=abc');
+		$this->webhookService->method('generateId')->willReturn('wh1');
+		$this->webhookService->method('generateSecret')->willReturn('SECRET');
+		$this->givenStoredSettings([]);
+
+		$this->controller()->createWebhook(1);
+
+		$this->assertSame([['formvox.webhook.created', ['webhookId' => 'wh1', 'urlHost' => 'hooks.example.com', 'fileId' => 1]]], $this->logged);
+	}
+
+	public function testANewWebhookUrlIsAuditLoggedWithBothHostsOnly(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'wh1', 'url' => 'https://olduser:oldpw@old.example.com:8443/old-path?token=old-secret#frag', 'enabled' => false]]]);
+		$this->webhookService->method('generateSecret')->willReturn('whsec_new');
+		$messages = [];
+		$this->auditLogger = $this->createMock(AuditLogger::class);
+		$this->auditLogger->method('log')->willReturnCallback(function (string $operation, string $message, array $parameters) use (&$messages): void {
+			AuditContract::assertHolds($operation, $message, $parameters);
+			$this->logged[] = [$operation, $parameters];
+			$messages[] = vsprintf($message, array_values($parameters));
+		});
+
+		$this->controller()->updateWebhook(1, 'wh1', 'https://newuser:newpw@new.example.com/new-path?key=new-secret');
+
+		$this->assertSame([['formvox.webhook.updated', ['webhookId' => 'wh1', 'fileId' => 1, 'previousHost' => 'old.example.com', 'host' => 'new.example.com', 'enabled' => false]]], $this->logged);
+		$this->assertSame(['Webhook wh1 of form 1 was moved from host old.example.com to host new.example.com and is disabled'], $messages);
+		foreach (['olduser', 'oldpw', 'old-path', 'old-secret', 'frag', '8443', 'newuser', 'newpw', 'new-path', 'new-secret', 'whsec_new'] as $secret) {
+			$this->assertStringNotContainsString($secret, json_encode($this->logged) . $messages[0]);
+		}
+	}
+
+	public function testMovingAndResumingAWebhookIsOneEntry(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'wh1', 'url' => 'https://old.example.com/hook', 'enabled' => false]]]);
+		$this->webhookService->method('generateSecret')->willReturn('whsec_new');
+
+		$this->controller()->updateWebhook(1, 'wh1', 'https://new.example.com/hook', null, null, true);
+
+		$this->assertSame([['formvox.webhook.updated', ['webhookId' => 'wh1', 'fileId' => 1, 'previousHost' => 'old.example.com', 'host' => 'new.example.com', 'enabled' => true]]], $this->logged);
+	}
+
+	public function testPausingAWebhookIsAuditLogged(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'wh1', 'url' => 'https://old.example.com/hook', 'enabled' => true]]]);
+
+		$this->controller()->updateWebhook(1, 'wh1', null, null, null, false);
+
+		$this->assertSame([['formvox.webhook.updated', ['webhookId' => 'wh1', 'fileId' => 1, 'urlHost' => 'old.example.com', 'enabled' => false]]], $this->logged);
+	}
+
+	public function testAWebhookEditThatKeepsUrlAndStateIsNotAuditLogged(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'wh1', 'url' => 'https://old.example.com/hook', 'enabled' => true]]]);
+
+		$this->controller()->updateWebhook(1, 'wh1', 'https://old.example.com/hook', 'Renamed', ['response.created'], true);
+
+		$this->assertSame([], $this->logged);
+	}
+
+	public function testUpdatingAMissingWebhookIsNotAuditLogged(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'other']]]);
+
+		$this->controller()->updateWebhook(1, 'missing', null, null, null, false);
+
+		$this->assertSame([], $this->logged);
+	}
+
+	public function testDeletingAWebhookIsAuditLogged(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'wh1']]]);
+
+		$this->controller()->deleteWebhook(1, 'wh1');
+
+		$this->assertSame([['formvox.webhook.deleted', ['webhookId' => 'wh1', 'fileId' => 1]]], $this->logged);
+	}
+
+	public function testDeletingAMissingWebhookIsNotAuditLogged(): void {
+		$this->givenStoredSettings(['webhooks' => [['id' => 'other']]]);
+
+		$this->controller()->deleteWebhook(1, 'missing');
+
+		$this->assertSame([], $this->logged);
 	}
 }

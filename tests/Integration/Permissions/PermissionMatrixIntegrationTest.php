@@ -574,7 +574,7 @@ class PermissionMatrixIntegrationTest extends IntegrationTestCase {
 		$integrations = Server::get(IntegrationController::class);
 		$request = $this->createMock(IRequest::class);
 		$request->method('getParam')->willReturnCallback(fn (string $key, $default = null) => ['url' => 'https://writer.example.com/hook', 'name' => 'IT hook'][$key] ?? $default);
-		$created = (new IntegrationController($request, Server::get(FormRepository::class), Server::get(\OCA\FormVox\Service\ApiKeyService::class), Server::get(\OCA\FormVox\Service\WebhookService::class), Server::get(\OCP\IUserSession::class), Server::get(FormAccessService::class)))
+		$created = (new IntegrationController($request, Server::get(FormRepository::class), Server::get(\OCA\FormVox\Service\ApiKeyService::class), Server::get(\OCA\FormVox\Service\WebhookService::class), Server::get(\OCP\IUserSession::class), Server::get(FormAccessService::class), Server::get(\OCA\FormVox\AuditLog\AuditLogger::class)))
 			->createWebhook(self::$teamFormId)->getData();
 		$stored = fn () => array_values(array_filter(
 			Server::get(FormRepository::class)->read(Server::get(FormFileLocator::class)->getFileById(self::$teamFormId))['settings']['webhooks'] ?? [],

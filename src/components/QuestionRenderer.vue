@@ -2,7 +2,7 @@
   <!-- Descriptor (info block): markdown content, no input, no label (#64) -->
   <div
     v-if="question.type === 'descriptor'"
-    class="question-renderer descriptor"
+    class="question-renderer descriptor fv-markdown"
     :class="`align-${question.descriptorAlign || 'left'}`"
     v-html="renderedDescriptionHtml"
   />
@@ -37,7 +37,7 @@
     <div
       v-if="question.description"
       :id="`question-desc-${question.id}`"
-      class="question-description"
+      class="question-description fv-markdown"
       v-html="renderedDescriptionHtml"
     />
 
@@ -218,18 +218,18 @@
     </div>
 
     <!-- Time -->
-    <input
+    <NcDateTimePickerNative
       v-else-if="question.type === 'time'"
       :id="inputId"
+      :model-value="parseTimeLocal(value)"
       type="time"
-      :value="value"
-      :min="question.timeMin || undefined"
-      :max="question.timeMax || undefined"
-      class="time-input"
+      :label="renderedQuestion"
+      hide-label
+      :min="parseTimeLocal(question.timeMin)"
+      :max="parseTimeLocal(question.timeMax)"
       :aria-required="question.required || undefined"
-      :aria-label="renderedQuestion"
-      @input="$emit('update:value', $event.target.value); trackBadInput($event)"
-    >
+      @update:model-value="$emit('update:value', formatTime($event))"
+    />
 
     <!-- Number -->
     <NcTextField
@@ -503,6 +503,7 @@ import {
 } from '@nextcloud/vue';
 import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
+import '@/styles/markdown.scss';
 import StarIcon from './icons/StarIcon.vue';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
@@ -940,6 +941,22 @@ export default {
       return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
     };
 
+    // A time question stores "HH:MM"; NcDateTimePickerNative works with a Date,
+    // of which only the local hours and minutes count.
+    const parseTimeLocal = (s) => {
+      if (!s || typeof s !== 'string') return null;
+      const m = s.match(/^(\d{2}):(\d{2})/);
+      if (!m) return null;
+      const d = new Date();
+      d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+      return d;
+    };
+
+    const formatTime = (date) => {
+      if (!date) return '';
+      return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    };
+
     const formatDateTime = (date) => {
       if (!date) return '';
       return date.toISOString();
@@ -1134,6 +1151,8 @@ export default {
       removeTableRow,
       formatDate,
       parseDateLocal,
+      parseTimeLocal,
+      formatTime,
       formatDateTime,
       onDateTimeDateChange,
       onDateTimeTimeChange,
@@ -1198,14 +1217,6 @@ export default {
     &.align-left { text-align: left; }
     &.align-center { text-align: center; }
     &.align-right { text-align: right; }
-
-    h1 { font-size: 1.6em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    h2 { font-size: 1.35em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    h3 { font-size: 1.15em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    p { margin: 0.4em 0; }
-    ul { list-style: disc; padding-left: 1.5em; margin: 0.4em 0; }
-    ol { list-style: decimal; padding-left: 1.5em; margin: 0.4em 0; }
-    a { color: var(--color-primary-element); text-decoration: underline; }
   }
 
   &.has-color {
@@ -1222,7 +1233,7 @@ export default {
   }
 
   .required-indicator {
-    color: #e53935;
+    color: var(--color-text-error);
     font-size: 18px;
     font-weight: 700;
     margin-left: 2px;
@@ -1243,20 +1254,6 @@ export default {
     margin: 0 0 12px;
     word-wrap: break-word;
     overflow-wrap: break-word;
-
-    :deep(img) {
-      max-width: 100%;
-      height: auto;
-      border-radius: 4px;
-    }
-
-    :deep(a) {
-      color: var(--color-primary-element);
-    }
-
-    :deep(p:last-child) {
-      margin-bottom: 0;
-    }
   }
 
   // NcTextArea styling
@@ -1346,7 +1343,7 @@ export default {
   width: 100%;
   min-height: 100px;
   padding: 12px;
-  border: 2px solid var(--color-border-dark);
+  border: 2px solid var(--color-border-maxcontrast);
   border-radius: var(--border-radius-large);
   background-color: var(--color-main-background);
   font-family: inherit;
@@ -1422,7 +1419,7 @@ export default {
   height: auto;
   min-height: 48px;
   padding: 14px 12px;
-  border: 2px solid var(--color-border-dark);
+  border: 2px solid var(--color-border-maxcontrast);
   border-radius: var(--border-radius-large);
   background-color: var(--color-main-background);
   color: var(--color-main-text);
@@ -1444,13 +1441,6 @@ export default {
     background-color: var(--color-main-background);
     color: var(--color-main-text);
   }
-}
-
-.time-input {
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--border-radius);
-  font-size: 14px;
 }
 
 .scale-input {
@@ -1524,12 +1514,17 @@ export default {
     background: none;
     border: none;
     cursor: pointer;
-    color: var(--color-border-dark);
+    color: var(--color-border-maxcontrast);
     transition: color 0.2s;
 
     &:hover,
     &.filled {
       color: #ffc107;
+    }
+
+    // Amber alone measured 1.55:1 on a light card; the edge in the field border colour reaches 3:1 on any card.
+    &.filled :deep(polygon) {
+      stroke: var(--color-border-maxcontrast);
     }
 
     &:focus-visible {
@@ -1632,7 +1627,7 @@ export default {
         line-height: 1;
 
         &:hover {
-          color: var(--color-error);
+          color: var(--color-text-error);
         }
       }
     }

@@ -9,6 +9,7 @@ use OCA\FormVox\Security\FormSecrets;
 use OCA\FormVox\Service\FormFileLocator;
 use OCA\FormVox\Service\FormLock;
 use OCA\FormVox\Service\FormLockManager;
+use OCA\FormVox\Service\SilentFiles;
 use OCA\FormVox\Store\FormConverter;
 use OCA\FormVox\Store\FormFolders;
 use OCA\FormVox\Store\FormStore;
@@ -38,6 +39,11 @@ class FormConverterTidyTest extends TestCase {
 			// As Nextcloud throws from inside a write: the file's bytes are an argument on the stack.
 			$this->refuse('{"settings":{"public_token":"' . self::TOKEN . '"},"responses":[{"answers":{"q":"a private answer"}}]}', $failure);
 		});
+		$this->settle($lockManager);
+	}
+
+	/** Settles a form whose file is only to be tidied, through $lockManager. */
+	private function settle(FormLockManager $lockManager, ?FormStore $forms = null): void {
 		$logger = $this->createMock(LoggerInterface::class);
 		foreach (['info', 'warning', 'error'] as $level) {
 			$logger->method($level)->willReturnCallback(function (string $message, array $context = []): void {
@@ -51,10 +57,28 @@ class FormConverterTidyTest extends TestCase {
 		$file->method('getParent')->willReturn($parent);
 		$locator = $this->createMock(FormFileLocator::class);
 		$locator->method('getFileByIdPublic')->willReturn($file);
-		$converter = new FormConverter($this->createMock(FormStore::class), $this->createMock(ResponseStore::class), $this->createMock(SecretStore::class),
-			$this->createMock(FormSecrets::class), $this->createMock(FormFolders::class), $this->createMock(FormLock::class), $lockManager, $locator, $logger);
+		$converter = new FormConverter($forms ?? $this->createMock(FormStore::class), $this->createMock(ResponseStore::class), $this->createMock(SecretStore::class),
+			$this->createMock(FormSecrets::class), $this->createMock(FormFolders::class), $this->createMock(FormLock::class), $lockManager, $locator, $logger,
+			$this->createMock(SilentFiles::class));
 
 		$converter->settle($file, new StoredForm(1, 'u', 7, 3, 0, '', null, false, true, false, 1700000000));
+	}
+
+	/** Tidying is housekeeping nobody did: silent, the form's time kept, within what the file held. */
+	public function testTidyingIsASilentWrite(): void {
+		$flags = null;
+		$lockManager = $this->createMock(FormLockManager::class);
+		$lockManager->expects($this->once())->method('mutateFormFileWithLock')->willReturnCallback(
+			function (File $file, callable $mutator, bool $version = false, bool $stamp = true, bool $counted = false, bool $silent = false) use (&$flags): void {
+				$flags = compact('version', 'stamp', 'counted', 'silent');
+			});
+		$forms = $this->createMock(FormStore::class);
+		$forms->expects($this->once())->method('markTidied')->with(1);
+
+		$this->settle($lockManager, $forms);
+
+		$this->assertSame(['version' => false, 'stamp' => false, 'counted' => true, 'silent' => true], $flags);
+		$this->assertSame([], $this->logged);
 	}
 
 	private function refuse(string $bytes, \Throwable $failure): void {

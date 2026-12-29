@@ -11,6 +11,7 @@ use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Security\LinkPasswordPolicy;
 use OCA\FormVox\Security\RequireFormPermission;
 use OCA\FormVox\Service\BrandingService;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\FormAccessService;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\FormRevision;
@@ -21,6 +22,7 @@ use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\AppFramework\Services\IInitialState;
 use OCP\Files\File;
+use OCP\IConfig;
 use OCP\IRequest;
 use PHPUnit\Framework\TestCase;
 
@@ -36,6 +38,7 @@ class PageControllerTest extends TestCase {
 	private BrandingService $brandingService;
 	private MicrosoftFormsAuthService $msFormsAuthService;
 	private IInitialState $initialState;
+	private bool $externalImages = false;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -63,8 +66,23 @@ class PageControllerTest extends TestCase {
 			$this->initialState,
 			new FormSanitizer(),
 			$this->createMock(LinkPasswordPolicy::class),
-			$this->passThroughIntegrationStatus()
+			$this->passThroughIntegrationStatus(),
+			$this->externalImagesPolicy(),
 		);
+	}
+
+	/** The real policy, on the admin's switch as $externalImages says. */
+	private function externalImagesPolicy(): ExternalImagesPolicy {
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')->willReturnCallback(
+			fn (string $app, string $key, string $default = '') => $key === 'allow_external_images' ? ($this->externalImages ? 'true' : 'false') : $default
+		);
+		return new ExternalImagesPolicy($config);
+	}
+
+	private static function imgSrc(TemplateResponse $response): string {
+		preg_match('/img-src [^;]*/', $response->getHeaders()['Content-Security-Policy'] ?? '', $match);
+		return $match[0] ?? '';
 	}
 
 	private function passThroughIntegrationStatus(): IntegrationStatus {
@@ -188,6 +206,49 @@ class PageControllerTest extends TestCase {
 			$settings['public_token'], $settings['allow_multiple'], $settings['has_share_password'], $settings['api_keys'], $settings['webhooks'],
 		]);
 		$this->assertStringNotContainsString('enc:v1:', json_encode($captured['form']));
+	}
+
+	/**
+	 * @return array<string, array{bool}>
+	 */
+	public static function externalImagesSwitch(): array {
+		return ['switched off' => [false], 'switched on' => [true]];
+	}
+
+	/**
+	 * @dataProvider externalImagesSwitch
+	 */
+	public function testTheEditorLoadsOutsideImagesOnlyWhenTheAdminAllowsIt(bool $allowed): void {
+		$this->externalImages = $allowed;
+		$this->wireForm(PermissionService::ROLE_EDITOR, ['viewResponses' => true]);
+
+		$imgSrc = self::imgSrc($this->controller()->editor(1));
+
+		$this->assertStringStartsWith('img-src ', $imgSrc);
+		$this->assertSame($allowed, str_contains($imgSrc, ' https:'), $imgSrc);
+	}
+
+	/**
+	 * @dataProvider externalImagesSwitch
+	 */
+	public function testTheEditorKnowsTheSwitchForItsImageButton(bool $allowed): void {
+		$this->externalImages = $allowed;
+		$this->wireForm(PermissionService::ROLE_EDITOR, ['viewResponses' => true]);
+		$captured = [];
+		$this->captureInitialState($captured);
+
+		$this->controller()->editor(1);
+
+		$this->assertSame($allowed, $captured['externalImages']);
+	}
+
+	public function testPagesWithoutDescriptionsStayClosedToOutsideImages(): void {
+		// The overview and the results render no Markdown, so the switch does not reach them.
+		$this->externalImages = true;
+		$this->wireForm(PermissionService::ROLE_EDITOR, ['viewResponses' => true]);
+
+		$this->assertStringNotContainsString(' https:', self::imgSrc($this->controller()->index()));
+		$this->assertStringNotContainsString(' https:', self::imgSrc($this->controller()->results(1)));
 	}
 
 	public function testEditorTakesRoleAndPermissionsFromTheFormFile(): void {

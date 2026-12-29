@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import axios from '@nextcloud/axios'
 import Results from '@/views/Results.vue'
@@ -367,5 +368,35 @@ describe('views/Results', () => {
 			expect(pdfButtons(keeping)).toBe(1)
 		})
 	})
-})
 
+	describe('the ⋯ menu', () => {
+		// The shared stub drops the icon slot; this one keeps it, as NcActionButton draws it.
+		const EntryWithIcon = defineComponent({
+			name: 'NcActionButton',
+			setup: (_props, { slots }) => () => h('li', { 'data-entry': '' }, [h('span', { class: 'entry-icon' }, slots.icon?.()), slots.default?.()]),
+		})
+
+		it('gives every entry a Material icon of one size, so the icons and the texts form straight columns', async () => {
+			const wrapper = mount(Results, {
+				props: {
+					fileId: 5,
+					form: baseForm({ settings: { keepResponsePdf: true } }),
+					role: 'owner',
+					permissions: { canDownload: true, editSettings: true, deleteResponses: true },
+				},
+				global: { stubs: { NcActionButton: EntryWithIcon } },
+			})
+			await flushPromises()
+			const menu = wrapper.findAll('[data-stub="NcActions"]')[0]
+			const entries = menu.findAll('[data-entry]')
+			expect(entries.map(entry => entry.text())).toEqual(['Export CSV', 'Export Excel', 'Export JSON', 'Export ODT', 'Export PDFs (ZIP)', 'ODT template\u00a0…'])
+			for (const entry of entries) {
+				const icon = entry.find('.entry-icon').element.firstElementChild
+				// NcActionButton sizes .material-design-icon to its icon column; a bare svg stays narrower.
+				expect(icon?.classList.contains('material-design-icon'), entry.text()).toBe(true)
+				expect(icon.querySelector('svg').getAttribute('width')).toBe('20')
+			}
+			wrapper.unmount()
+		})
+	})
+})

@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import QuestionEditor from '@/components/QuestionEditor.vue'
+import MoveButtons from '@/components/MoveButtons.vue'
 
 /**
  * Characterization tests for QuestionEditor — the form-builder question editor.
@@ -473,6 +475,17 @@ describe('QuestionEditor', () => {
 			const wrapper = mountEditor(base({ type: 'descriptor', description: 'info' }))
 			expect(wrapper.find('.section-badge').exists()).toBe(true)
 			expect(wrapper.classes()).toContain('is-descriptor')
+		})
+	})
+
+	describe('the text fields of descriptions', () => {
+		// The name a screen reader reads, on the text CodeMirror edits.
+		const nameOf = (wrapper) => wrapper.get('.CodeMirror').element.CodeMirror.getInputField().getAttribute('aria-label')
+
+		it('are named after what the editor shows by them', () => {
+			expect(nameOf(mountEditor(base({ type: 'descriptor' })))).toBe('Info block')
+			expect(nameOf(mountEditor(base({ type: 'section' })))).toBe('Section description (optional)')
+			expect(nameOf(mountEditor(base({ type: 'text' })))).toBe('Description (optional)')
 		})
 	})
 
@@ -953,6 +966,114 @@ describe('QuestionEditor', () => {
 				const editor = wrapper.findComponent({ name: 'ConditionEditor' })
 				expect(editor.vm.availableQuestions.map(q => q.id)).toEqual(['q1'])
 			}
+		})
+	})
+
+	describe('moving with the buttons and the menu (#175)', () => {
+		const moveButtons = (wrapper) => wrapper.findComponent(MoveButtons)
+		const menuEntry = (wrapper, label) => wrapper.findAll('[data-stub="NcActionButton"]').find(b => b.text() === label)
+
+		it('shows the up and down buttons in the header of a question, a section and an info block', () => {
+			for (const type of ['text', 'section', 'descriptor']) {
+				const wrapper = mountEditor(base({ type }), { canMoveUp: true, canMoveDown: false })
+				const buttons = moveButtons(wrapper)
+				expect(buttons.exists()).toBe(true)
+				// Right next to the drag handle.
+				expect(buttons.element.previousElementSibling.classList.contains('drag-handle')).toBe(true)
+				expect(buttons.props()).toEqual({ canMoveUp: true, canMoveDown: false })
+			}
+		})
+
+		it('hides them from someone who may not edit', () => {
+			for (const type of ['text', 'section', 'descriptor']) {
+				const wrapper = mountEditor(base({ type }), { readonly: true, canMoveUp: true, canMoveDown: true })
+				expect(moveButtons(wrapper).exists()).toBe(false)
+			}
+		})
+
+		it('passes a press on a button on as reorder', async () => {
+			const wrapper = mountEditor(base(), { canMoveUp: true, canMoveDown: true })
+			const [up, down] = moveButtons(wrapper).findAll('[data-stub="NcButton"]')
+			await up.trigger('click')
+			await down.trigger('click')
+			expect(wrapper.emitted('reorder')).toEqual([['up'], ['down']])
+		})
+
+		it('offers Move to top and Move to bottom in the menu only where the question can go', () => {
+			const middle = mountEditor(base(), { canMoveUp: true, canMoveDown: true })
+			expect(menuEntry(middle, 'Move to top')).toBeDefined()
+			expect(menuEntry(middle, 'Move to bottom')).toBeDefined()
+			const first = mountEditor(base(), { canMoveUp: false, canMoveDown: true })
+			expect(menuEntry(first, 'Move to top')).toBeUndefined()
+			expect(menuEntry(first, 'Move to bottom')).toBeDefined()
+			const last = mountEditor(base(), { canMoveUp: true, canMoveDown: false })
+			expect(menuEntry(last, 'Move to top')).toBeDefined()
+			expect(menuEntry(last, 'Move to bottom')).toBeUndefined()
+		})
+
+		it('passes the menu entries on as reorder to the top and the bottom', async () => {
+			const wrapper = mountEditor(base(), { canMoveUp: true, canMoveDown: true })
+			await menuEntry(wrapper, 'Move to top').trigger('click')
+			await menuEntry(wrapper, 'Move to bottom').trigger('click')
+			expect(wrapper.emitted('reorder')).toEqual([['top'], ['bottom']])
+		})
+	})
+
+	describe('the icons of the question menu', () => {
+		// The shared stub drops the icon slot; this one keeps it next to the text, as NcActionButton draws them.
+		const EntryWithIcon = defineComponent({
+			name: 'NcActionButton',
+			setup: (_props, { slots }) => () => h('li', { 'data-entry': '' }, [
+				h('span', { class: 'entry-icon' }, slots.icon?.()),
+				h('span', { class: 'entry-text' }, slots.default?.()),
+			]),
+		})
+		const questions = [
+			{ id: 's1', type: 'section', question: 'Contact' },
+			{ id: 'q1', type: 'text', question: 'Phone', sectionId: 's1' },
+			{ id: 's2', type: 'section', question: 'Feedback' },
+		]
+		const menuEntries = () => {
+			const wrapper = mount(QuestionEditor, {
+				props: {
+					question: questions[1],
+					index: 1,
+					questions,
+					pages: [{ id: 'p1', title: 'Details' }, { id: 'p2', title: '' }],
+					currentPageIndex: 0,
+					canMoveUp: true,
+					canMoveDown: true,
+				},
+				global: { stubs: { NcActionButton: EntryWithIcon } },
+			})
+			const menu = wrapper.findAll('[data-stub="NcActions"]').find(m => !m.classes('color-picker-action'))
+			return menu.findAll('[data-entry]').map(entry => ({
+				text: entry.find('.entry-text').text(),
+				icon: entry.find('.entry-icon').element.firstElementChild,
+			}))
+		}
+
+		it('gives every entry a Material icon of one size, so the icons and the texts form straight columns', () => {
+			const entries = menuEntries()
+			expect(entries.map(e => e.text)).toEqual([
+				'Duplicate', 'Conditions', 'Move to top', 'Move to bottom', 'Remove from section',
+				'Move to "Contact"', 'Move to "Feedback"', 'Move to Page 2', 'Delete',
+			])
+			for (const { text, icon } of entries) {
+				// NcActionButton sizes .material-design-icon to its icon column; a bare svg stays narrower.
+				expect(icon?.classList.contains('material-design-icon'), text).toBe(true)
+				expect(icon.querySelector('svg').getAttribute('width'), text).toBe('20')
+			}
+		})
+	})
+
+	describe('dragging an answer option (#175)', () => {
+		it('puts no text in the drag, which a field it is dropped on would paste in', () => {
+			const wrapper = mountEditor(base({ type: 'choice', options: [{ id: 'o1', label: 'One' }, { id: 'o2', label: 'Two' }] }))
+			const list = wrapper.findComponent({ name: 'draggable' })
+			const dataTransfer = { setData: vi.fn() }
+			list.vm._sortable.options.setData(dataTransfer, { textContent: 'One Max Score' })
+			expect(dataTransfer.setData.mock.calls).toEqual([['Text', '']])
 		})
 	})
 })

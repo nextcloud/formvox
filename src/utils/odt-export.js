@@ -3,6 +3,8 @@ import { zipSync } from 'fflate';
 import axios from '@nextcloud/axios';
 import { generateUrl } from '@nextcloud/router';
 import { respondentName } from './respondent.js';
+import { imagePixelSize } from './imageSize.js';
+import { uprightImage } from './imageOrientation.js';
 import { t } from './l10n.js';
 
 // An ODT is not HTML: placeholders go in as they are, not HTML-escaped.
@@ -123,6 +125,23 @@ function getMimeType(filename) {
 	return types[ext] || 'image/png';
 }
 
+const IMAGE_BOX_CM = { width: 12, height: 8 };
+const CM_PER_PIXEL = 2.54 / 96;
+
+/**
+ * The image's own size at 96 dpi, shrunk into the box at its aspect ratio; the whole box when the header is unreadable.
+ */
+function imageFrameSize(bytes) {
+	const size = imagePixelSize(bytes);
+	if (!size) {
+		return { width: `${IMAGE_BOX_CM.width}cm`, height: `${IMAGE_BOX_CM.height}cm` };
+	}
+	// Never enlarged: a small icon blown up to the box turns into a blurry block.
+	const scale = Math.min(CM_PER_PIXEL, IMAGE_BOX_CM.width / size.width, IMAGE_BOX_CM.height / size.height);
+	const cm = (pixels) => `${Math.max(0.01, Number((pixels * scale).toFixed(2)))}cm`;
+	return { width: cm(size.width), height: cm(size.height) };
+}
+
 /**
  * Generate an ODT document for a single form response.
  * @param {Object} form - The form definition
@@ -197,11 +216,13 @@ export async function generateResponseOdt(form, response, fileId) {
 							filename: file.filename,
 						});
 						const imgResponse = await axios.get(url, { responseType: 'arraybuffer' });
-						const imgBytes = new Uint8Array(imgResponse.data);
+						// Upright first, so the frame below gets the size of the turned picture.
+						const imgBytes = await uprightImage(new Uint8Array(imgResponse.data));
 						doc.addImage(imgBytes, {
-							width: '12cm',
-							height: '8cm',
+							...imageFrameSize(imgBytes),
 							mimeType: getMimeType(file.filename),
+							// Inline, so images flow below each other; odf-kit writes this verbatim and its 'as-character' is not valid ODF.
+							anchor: 'as-char',
 						});
 					} catch (e) {
 						// Image fetch failed, skip embedding

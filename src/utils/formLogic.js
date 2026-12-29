@@ -9,7 +9,11 @@
  * - Greater/less than: dates (YYYY-MM-DD…) as dates, numbers as numbers, anything else never matches.
  * - Pages: from the first, each page's first matching rule leads on, otherwise the next page; a page is not
  *   visited twice. A question on no page is shown on the last one.
+ * - A generated e-mail question no confirmation goes to any more is retired: never shown (utils/respondentEmail).
+ * - A form that records who answered confirms to the account: the generated e-mail question is not asked.
  */
+
+import { isGeneratedEmail, isRetiredEmail } from './respondentEmail.js'
 
 const NUMBER = /^\s*-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/
 const DATE = /^\d{4}-\d{2}-\d{2}/
@@ -196,7 +200,19 @@ function path(pages, answers, byId) {
 	return visited
 }
 
-function hiddenIds(questions, byId, pages, visited, answers) {
+/** The form records who answered, so the confirmation goes to the account; login alone does not, as an anonymous form never uses it. */
+export function confirmsToAccount(form) {
+	const settings = isPlainObject(form?.settings) ? form.settings : {}
+	return !!settings.sendConfirmationEmail && settings.anonymous === false
+}
+
+/** The questions nobody is asked, kept for earlier answers: retired ones, and the generated one confirmsToAccount() skips. */
+function notAskedIds(form, questions) {
+	const toAccount = confirmsToAccount(form)
+	return new Set(questions.filter(q => isRetiredEmail(q) || (toAccount && isGeneratedEmail(q))).map(q => String(q.id)))
+}
+
+function hiddenIds(questions, byId, pages, visited, answers, notAsked) {
 	let onVisitedPage = null
 	if (pages !== null) {
 		onVisitedPage = new Set()
@@ -208,7 +224,8 @@ function hiddenIds(questions, byId, pages, visited, answers) {
 	for (const q of questions) {
 		const id = String(q.id)
 		const section = isScalar(q.sectionId) ? byId[String(q.sectionId)] : null
-		const conditionHides = (q.showIf != null && !evaluateCondition(q.showIf, answers, byId))
+		const conditionHides = notAsked.has(id)
+			|| (q.showIf != null && !evaluateCondition(q.showIf, answers, byId))
 			|| (section != null && section.showIf != null && !evaluateCondition(section.showIf, answers, byId))
 		if (conditionHides) {
 			byCondition.add(id)
@@ -224,7 +241,8 @@ function hiddenIds(questions, byId, pages, visited, answers) {
  * @param {object} form
  * @param {object} answers by question id
  * @return {{hidden: Set<string>, hiddenByCondition: Set<string>, pages: string[]|null, questionsById: object}}
- *   hidden: hidden questions and those on skipped pages; hiddenByCondition: only those a condition hides
+ *   hidden: hidden questions and those on skipped pages; hiddenByCondition: only those a condition hides, and
+ *   those nobody is asked
  */
 export function analyse(form, answers) {
 	const questions = (Array.isArray(form?.questions) ? form.questions : []).filter(q => isPlainObject(q) && isScalar(q.id))
@@ -233,6 +251,7 @@ export function analyse(form, answers) {
 		byId[String(q.id)] ??= q
 	}
 	const pages = pagesOf(form, questions)
+	const notAsked = notAskedIds(form, questions)
 
 	// Hiding one question can hide the next that depended on it; repeat until nothing changes.
 	let effective = { ...answers }
@@ -240,7 +259,7 @@ export function analyse(form, answers) {
 	let visited = null
 	for (let round = 0; round <= questions.length; round++) {
 		visited = pages === null ? null : path(pages, effective, byId)
-		result = hiddenIds(questions, byId, pages, visited, effective)
+		result = hiddenIds(questions, byId, pages, visited, effective, notAsked)
 		const next = Object.fromEntries(Object.entries(answers).filter(([id]) => !result.hidden.has(id)))
 		if (sameKeys(next, effective)) {
 			break

@@ -44,6 +44,9 @@ msgstr "{name} (aanmaker)"
 msgid "{name} (you)"
 msgstr "{name} (jij)"
 
+msgid "{name} added"
+msgstr "{name} toegevoegd"
+
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr "{name} kan dit formulier niet meer openen en krijgt geen meldingen."
 
@@ -70,6 +73,15 @@ msgstr "%d reacties zijn niet geïmporteerd: er is niet genoeg opslagruimte"
 
 msgid "+ Add condition"
 msgstr "+ Voorwaarde toevoegen"
+
+msgid "A confirmation will be sent to the email address of your account."
+msgstr "Er wordt een bevestiging gestuurd naar het e-mailadres van je account."
+
+msgid "A confirmation will be sent to the email address you enter."
+msgstr "Er wordt een bevestiging gestuurd naar het e-mailadres dat je invult."
+
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
+msgstr "Er wordt een bevestiging gestuurd naar het e-mailadres dat je invult. Laat het leeg als je er geen wilt."
 
 msgid "A form can have at most %s questions"
 msgstr "Een formulier kan maximaal %s vragen hebben"
@@ -262,6 +274,9 @@ msgstr "Alle reacties verwijderd"
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
 msgstr "AI toestaan voorwaardelijke logica (showIf) toe te voegen aan gegenereerde vragen"
+
+msgid "Allow loading external images (loosens Content Security Policy)"
+msgstr "Externe afbeeldingen toestaan (versoepelt de Content Security Policy)"
 
 msgid "Allow multiple files"
 msgstr "Meerdere bestanden toestaan"
@@ -584,6 +599,12 @@ msgstr "Gekopieerd!"
 msgid "Copy"
 msgstr "Kopiëren"
 
+msgid "Copy embed code"
+msgstr "Insluitcode kopiëren"
+
+msgid "Copy link"
+msgstr "Link kopiëren"
+
 msgid "Copy the Application (client) ID and the client secret value below"
 msgstr "Kopieer de applicatie- (client-) ID en de clientgeheime waarde hieronder"
 
@@ -885,7 +906,7 @@ msgid "Embed code copied to clipboard"
 msgstr "Insluitcode gekopieerd naar klembord"
 
 msgid "Embed settings"
-msgstr "Instellingen insluiten"
+msgstr "Instellingen voor insluiten"
 
 msgid "Embed settings saved"
 msgstr "Instellingen insluiten opgeslagen"
@@ -978,19 +999,22 @@ msgid "Export CSV"
 msgstr "Exporteren als CSV"
 
 msgid "Export Excel"
-msgstr "Exporteren naar Excel"
+msgstr "Exporteren als Excel"
 
 msgid "Export JSON"
 msgstr "Exporteren als JSON"
 
 msgid "Export ODT"
-msgstr "Exporteer ODT"
+msgstr "Exporteren als ODT"
 
 msgid "Export options"
 msgstr "Exportopties"
 
 msgid "Export PDFs (ZIP)"
-msgstr "PDF's exporteren (ZIP)"
+msgstr "Exporteren als PDF's (ZIP)"
+
+msgid "External images"
+msgstr "Externe afbeeldingen"
 
 msgid "Extremely likely"
 msgstr "Zeer waarschijnlijk"
@@ -1499,6 +1523,9 @@ msgstr "kleiner dan"
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr "Laat FormVox de ingebouwde Nextcloud AI (TaskProcessing) gebruiken om formulieren te genereren op basis van een beschrijving of geüpload document."
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr "Laat formulierbeschrijvingen afbeeldingen van andere websites tonen. De formuliereditor en het openbare formulier mogen dan afbeeldingen van elk HTTPS-adres laden. Afbeeldingen die naar FormVox zijn geüpload, werken altijd."
+
 msgid "Letters and numbers"
 msgstr "Letters en cijfers"
 
@@ -1628,11 +1655,23 @@ msgstr "Minimumaantal selecties"
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr "API-sleutel ontbreekt. Geef de header X-FormVox-API-Key mee."
 
+msgid "Move down"
+msgstr "Omlaag verplaatsen"
+
 msgid "Move to \"{section}\""
-msgstr "Verplaats naar \"{section}\""
+msgstr "Verplaatsen naar \"{section}\""
 
 msgid "Move to {page}"
-msgstr "Ga naar {page}"
+msgstr "Verplaatsen naar {page}"
+
+msgid "Move to bottom"
+msgstr "Onderaan plaatsen"
+
+msgid "Move to top"
+msgstr "Bovenaan plaatsen"
+
+msgid "Move up"
+msgstr "Omhoog verplaatsen"
 
 msgid "Multi-line text area for longer responses"
 msgstr "Tekstveld met meerdere regels voor langere antwoorden"
@@ -1804,6 +1843,9 @@ msgstr "Uit: voor dit formulier wordt geen PDF gemaakt, ook niet voor de API, we
 
 msgid "On external servers"
 msgstr "Op externe servers"
+
+msgid "One answer per account. Who gave which answer stays anonymous."
+msgstr "Eén antwoord per account. Wie wat antwoordde, blijft anoniem."
 
 msgid "Only an administrator can do this."
 msgstr "Alleen een beheerder kan dit doen."
@@ -2135,11 +2177,14 @@ msgstr "Opnieuw laden"
 msgid "Remove"
 msgstr "Verwijderen"
 
+msgid "Remove {name}"
+msgstr "{name} verwijderen"
+
 msgid "Remove file {name}"
 msgstr "Bestand {name} verwijderen"
 
 msgid "Remove from section"
-msgstr "Verwijder uit sectie"
+msgstr "Uit sectie verwijderen"
 
 msgid "Remove row"
 msgstr "Rij verwijderen"
@@ -2188,6 +2233,9 @@ msgstr "Type respondent"
 
 msgid "Respondent:"
 msgstr "Respondent:"
+
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
+msgstr "Invullers krijgen de bevestiging op het adres dat ze daarin invullen; blijft het leeg, dan gaat er geen."
 
 msgid "Response %s"
 msgstr "Reactie %s"
@@ -2333,6 +2381,9 @@ msgstr "Selecteer vraag …"
 msgid "Select value …"
 msgstr "Selecteer waarde …"
 
+msgid "Send another answer"
+msgstr "Nog een antwoord versturen"
+
 msgid "Send report now"
 msgstr "Rapport nu versturen"
 
@@ -2341,6 +2392,9 @@ msgstr "Versturen …"
 
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
 msgstr "De PDF naar anonieme invullers sturen vraagt een gedeelde geheugencache (Redis of Memcached) om de limieten te bewaken, dus het kan niet worden aangezet."
+
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+msgstr "Alleen meegestuurd als de beheerder dat toestaat, of als een ingelogde invuller het adres van zijn eigen account invult."
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
 msgstr "Wordt naar ingelogde invullers gestuurd op het e-mailadres van hun account. Anonieme invullers krijgen hem alleen als de beheerder dat toestaat."
@@ -3011,6 +3065,9 @@ msgstr "Welke formuliertools heb je eerder gebruikt?"
 msgid "Width:"
 msgstr "Breedte:"
 
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
+msgstr "Zonder inloggen onthoudt alleen de browser dat er al is geantwoord, en kan de invuller toch nog een antwoord sturen. Voor één antwoord per persoon zet je 'Inloggen vereist om te reageren' aan."
+
 msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
 msgstr "Zonder inloggen wordt een herhaling herkend aan netwerk en browser; collega's op één netwerk kunnen er als één persoon uitzien."
 
@@ -3062,6 +3119,9 @@ msgstr "Je hebt geen toestemming om dit formulier in te sturen"
 msgid "You do not have permission to upload files to this form"
 msgstr "Je hebt geen toestemming om bestanden naar dit formulier te uploaden"
 
+msgid "You have already filled in this form in this browser."
+msgstr "Je hebt dit formulier in deze browser al ingevuld."
+
 msgid "You have already submitted a response to this form"
 msgstr "Je hebt dit formulier al ingevuld"
 
@@ -3071,14 +3131,8 @@ msgstr "Je hebt nog geen formulieren. Maak er eerst een aan."
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr "Je hebt alleen-lezen toegang tot dit formulier. Neem contact op met de eigenaar om wijzigrechten aan te vragen."
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr "Je account heeft geen e-mailadres, dus er kan geen bevestiging worden gestuurd."
-
 msgid "Your actual server URL"
 msgstr "Je werkelijke server-URL"
-
-msgid "Your confirmation goes to {email}."
-msgstr "Je bevestiging gaat naar {email}."
 
 msgid "Your email address"
 msgstr "Je e-mailadres"

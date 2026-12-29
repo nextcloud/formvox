@@ -44,6 +44,9 @@ msgstr "{name} (Ersteller)"
 msgid "{name} (you)"
 msgstr "{name} (Sie)"
 
+msgid "{name} added"
+msgstr "{name} hinzugefügt"
+
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr "{name} kann dieses Formular nicht mehr öffnen und erhält keine Benachrichtigungen."
 
@@ -70,6 +73,15 @@ msgstr "%d Antworten wurden nicht importiert: Es ist nicht genug Speicherplatz v
 
 msgid "+ Add condition"
 msgstr "+ Bedingung hinzufügen"
+
+msgid "A confirmation will be sent to the email address of your account."
+msgstr "Eine Bestätigung wird an die E-Mail-Adresse Ihres Kontos gesendet."
+
+msgid "A confirmation will be sent to the email address you enter."
+msgstr "Eine Bestätigung wird an die E-Mail-Adresse gesendet, die Sie eingeben."
+
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
+msgstr "Eine Bestätigung wird an die E-Mail-Adresse gesendet, die Sie eingeben. Lassen Sie das Feld leer, wenn Sie keine möchten."
 
 msgid "A form can have at most %s questions"
 msgstr "Ein Formular kann höchstens %s Fragen haben"
@@ -262,6 +274,9 @@ msgstr "Alle Antworten gelöscht"
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
 msgstr "KI erlauben, bedingte Logik (showIf) zu generierten Fragen hinzuzufügen"
+
+msgid "Allow loading external images (loosens Content Security Policy)"
+msgstr "Laden externer Bilder erlauben (lockert die Content Security Policy)"
 
 msgid "Allow multiple files"
 msgstr "Mehrere Dateien zulassen"
@@ -584,6 +599,12 @@ msgstr "Kopiert!"
 msgid "Copy"
 msgstr "Kopieren"
 
+msgid "Copy embed code"
+msgstr "Einbettungscode kopieren"
+
+msgid "Copy link"
+msgstr "Link kopieren"
+
 msgid "Copy the Application (client) ID and the client secret value below"
 msgstr "Kopieren Sie die ID der Anwendung (des Mandanten) und den geheimen Wert des Mandanten nachstehend"
 
@@ -885,7 +906,7 @@ msgid "Embed code copied to clipboard"
 msgstr "In die Zwischenablage kopierter Einbettungscode"
 
 msgid "Embed settings"
-msgstr "Einstellungen einbetten"
+msgstr "Einbettungseinstellungen"
 
 msgid "Embed settings saved"
 msgstr "Einstellungen zum Einbetten gespeichert"
@@ -991,6 +1012,9 @@ msgstr "Exportoptionen"
 
 msgid "Export PDFs (ZIP)"
 msgstr "PDFs exportieren (ZIP)"
+
+msgid "External images"
+msgstr "Externe Bilder"
 
 msgid "Extremely likely"
 msgstr "Äußerst wahrscheinlich"
@@ -1499,6 +1523,9 @@ msgstr "kleiner als"
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr "Lassen Sie FormVox die in Nextcloud integrierte KI (TaskProcessing) verwenden, um Formulare aus einer Beschreibung oder einem hochgeladenen Dokument zu erstellen."
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr "Erlaubt Formularbeschreibungen, Bilder von anderen Websites anzuzeigen. Der Formulareditor und die öffentliche Formularseite dürfen dann Bilder von jeder HTTPS-Adresse laden. Zu FormVox hochgeladene Bilder funktionieren in jedem Fall."
+
 msgid "Letters and numbers"
 msgstr "Buchstaben und Zahlen"
 
@@ -1628,11 +1655,23 @@ msgstr "Minimale Auswahl"
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr "API-Schlüssel fehlt. Geben Sie den Header X-FormVox-API-Key an."
 
+msgid "Move down"
+msgstr "Nach unten verschieben"
+
 msgid "Move to \"{section}\""
 msgstr "Verschieben nach \"{section}\""
 
 msgid "Move to {page}"
-msgstr "Weiter zu {page}"
+msgstr "Nach {page} verschieben"
+
+msgid "Move to bottom"
+msgstr "Ganz nach unten verschieben"
+
+msgid "Move to top"
+msgstr "Ganz nach oben verschieben"
+
+msgid "Move up"
+msgstr "Nach oben verschieben"
 
 msgid "Multi-line text area for longer responses"
 msgstr "Mehrzeiliges Textfeld für längere Antworten"
@@ -1746,7 +1785,7 @@ msgid "No responses to export"
 msgstr "Keine Antworten zum Exportieren"
 
 msgid "No routing rules yet. Add one to get started."
-msgstr "Noch keine Weiterleitungsregeln. Fügen Sie eine hinzu, um zu beginnen."
+msgstr "Noch keine Verzweigungsregeln. Fügen Sie eine hinzu, um zu beginnen."
 
 msgid "No, thanks"
 msgstr "Nein, danke"
@@ -1804,6 +1843,9 @@ msgstr "Aus: Für dieses Formular wird kein PDF erstellt, auch nicht für die AP
 
 msgid "On external servers"
 msgstr "Auf externen Servern"
+
+msgid "One answer per account. Who gave which answer stays anonymous."
+msgstr "Eine Antwort pro Konto. Wer welche Antwort gegeben hat, bleibt anonym."
 
 msgid "Only an administrator can do this."
 msgstr "Das kann nur ein Administrator tun."
@@ -1872,7 +1914,7 @@ msgid "Page builder"
 msgstr "Seitenersteller"
 
 msgid "Page routing"
-msgstr "Seitenweiterleitung"
+msgstr "Seitenverzweigung"
 
 msgid "Page routing that led to this page was removed too"
 msgstr "Seitenverzweigungen, die zu dieser Seite geführt haben, wurden ebenfalls entfernt"
@@ -2135,6 +2177,9 @@ msgstr "Neu laden"
 msgid "Remove"
 msgstr "Entfernen"
 
+msgid "Remove {name}"
+msgstr "{name} entfernen"
+
 msgid "Remove file {name}"
 msgstr "Datei {name} entfernen"
 
@@ -2188,6 +2233,9 @@ msgstr "Art des Befragten"
 
 msgid "Respondent:"
 msgstr "Befragter:"
+
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
+msgstr "Teilnehmende erhalten die Bestätigung an die Adresse, die sie darin eingeben; lassen sie die Frage leer, wird keine gesendet."
 
 msgid "Response %s"
 msgstr "Antwort %s"
@@ -2244,7 +2292,7 @@ msgid "Right"
 msgstr "Rechts"
 
 msgid "Routing"
-msgstr "Weiterleitung"
+msgstr "Seitenverzweigung"
 
 msgid "Row {n}"
 msgstr "Zeile {n}"
@@ -2333,6 +2381,9 @@ msgstr "Frage auswählen …"
 msgid "Select value …"
 msgstr "Wert auswählen …"
 
+msgid "Send another answer"
+msgstr "Weitere Antwort senden"
+
 msgid "Send report now"
 msgstr "Bericht jetzt senden"
 
@@ -2341,6 +2392,9 @@ msgstr "Senden …"
 
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
 msgstr "Das Senden der PDF an anonyme Teilnehmende benötigt einen gemeinsamen Speicher-Cache (Redis oder Memcached), um die Grenzen einzuhalten, daher kann es nicht eingeschaltet werden."
+
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+msgstr "Wird nur gesendet, wenn die Administration das erlaubt oder eine angemeldete teilnehmende Person die Adresse ihres eigenen Kontos eingibt."
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
 msgstr "Wird angemeldeten Teilnehmenden an die E-Mail-Adresse ihres Kontos gesendet. Anonyme Teilnehmende erhalten es nur, wenn die Administration das erlaubt."
@@ -3011,6 +3065,9 @@ msgstr "Welche Formular-Tools hast du vorher verwendet?"
 msgid "Width:"
 msgstr "Breite:"
 
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
+msgstr "Ohne Anmeldung merkt sich nur der Browser, dass geantwortet wurde, und Teilnehmende können trotzdem eine weitere Antwort senden. Für eine Antwort pro Person schalten Sie „Anmeldung zum Antworten erforderlich“ ein."
+
 msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
 msgstr "Ohne Anmeldung wird eine Wiederholung an Netzwerk und Browser erkannt; Kolleginnen und Kollegen in einem Netzwerk können wie eine Person aussehen."
 
@@ -3062,6 +3119,9 @@ msgstr "Sie haben keine Berechtigung, dieses Formular einzureichen"
 msgid "You do not have permission to upload files to this form"
 msgstr "Sie haben keine Berechtigung, Dateien zu diesem Formular hochzuladen"
 
+msgid "You have already filled in this form in this browser."
+msgstr "Sie haben dieses Formular in diesem Browser bereits ausgefüllt."
+
 msgid "You have already submitted a response to this form"
 msgstr "Sie haben dieses Formular bereits beantwortet"
 
@@ -3071,14 +3131,8 @@ msgstr "Sie haben noch keine Formulare. Erstellen Sie zuerst eines."
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr "Sie haben nur Lesezugriff auf dieses Formular. Wenden Sie sich an den Eigentümer, um Bearbeitungsrechte zu erhalten."
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr "Ihr Konto hat keine E-Mail-Adresse, daher kann keine Bestätigung gesendet werden."
-
 msgid "Your actual server URL"
 msgstr "Deine tatsächliche Server-URL"
-
-msgid "Your confirmation goes to {email}."
-msgstr "Ihre Bestätigung geht an {email}."
 
 msgid "Your email address"
 msgstr "Ihre E-Mail-Adresse"

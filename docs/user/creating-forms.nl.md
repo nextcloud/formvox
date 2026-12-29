@@ -95,7 +95,7 @@ Zie [Vraagtypen](question-types.md) voor details per type.
 
 ### Inzending-instellingen
 
-- **Meerdere inzendingen toestaan** — laat gebruikers meerdere keren indienen
+- **Meerdere inzendingen toestaan** — laat gebruikers meerdere keren indienen; uit neemt [één antwoord per persoon](advanced-features.nl.md#eén-antwoord-per-persoon)
 - **Voortgangsbalk tonen** — voortgang tonen op multi-page formulieren
 - **Bevestigings-bericht** — eigen bericht na inzending
 
@@ -144,6 +144,8 @@ FormVox slaat de voortgang van respondenten automatisch op tijdens het invullen,
 ### Opmerkingen
 
 - Concepten worden per browser opgeslagen — een andere browser of apparaat start een nieuwe sessie
+- Een ingelogde respondent heeft een eigen concept: hij krijgt alleen het concept terug dat hij zelf achterliet, en een concept van iemand die niet was ingelogd komt alleen terug voor iemand die niet is ingelogd
+- Concepten van vóór FormVox 1.6.1 komen niet terug
 - Browser-data wissen verwijdert opgeslagen concepten
 - Dit werkt zowel bij publieke als bij geauthenticeerde formulieren
 

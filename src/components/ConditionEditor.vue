@@ -6,7 +6,7 @@
       <div v-if="!localCondition" class="no-condition">
         <p>{{ t('formvox', 'This question will always be shown.') }}</p>
         <NcButton
-          type="primary"
+          variant="primary"
           :disabled="availableQuestions.length === 0"
           @click="addSimpleCondition"
         >
@@ -28,12 +28,12 @@
         />
       </div>
 
-      <div class="actions">
+      <div class="condition-editor__actions">
         <NcButton @click="$emit('close')">
           <!-- TRANSLATORS: Verb: button that closes a dialog without saving -->
           {{ t('formvox', 'Cancel') }}
         </NcButton>
-        <NcButton type="primary" @click="save">
+        <NcButton variant="primary" @click="save">
           <!-- TRANSLATORS: Verb: button -->
           {{ t('formvox', 'Save') }}
         </NcButton>
@@ -153,7 +153,7 @@ export default {
   margin-bottom: 20px;
 }
 
-.actions {
+.condition-editor__actions {
   display: flex;
   justify-content: flex-end;
   gap: 10px;

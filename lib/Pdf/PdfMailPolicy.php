@@ -10,7 +10,7 @@ use OCP\IConfig;
 use OCP\IMemcache;
 use Psr\Log\LoggerInterface;
 
-/** The respondent types the address in unchecked: only signed-in respondents get the PDF, unless the admin allows it within limits. */
+/** A typed address is not checked: only an account's own address gets the PDF, a typed one where the admin allows it within limits. */
 class PdfMailPolicy {
 	public const ANONYMOUS_SETTING = 'pdf_confirmation_anonymous';
 	public const PER_ADDRESS_PER_DAY = 3;
@@ -38,9 +38,13 @@ class PdfMailPolicy {
 		return in_array(ltrim($class, '\\'), self::SHARED_CACHES, true);
 	}
 
-	/** Takes a place when it says yes; give it back with release() when the email does not go out. */
-	public function allows(int $fileId, string $address, bool $signedIn): bool {
-		if ($signedIn) {
+	/**
+	 * Takes a place when it says yes; give it back with release() when the email does not go out.
+	 *
+	 * @param bool $accountAddress the address is the signed-in respondent's account's, also where they typed it as it
+	 */
+	public function allows(int $fileId, string $address, bool $accountAddress): bool {
+		if ($accountAddress) {
 			return true;
 		}
 		if (!$this->anonymousAllowed()) {
@@ -70,8 +74,8 @@ class PdfMailPolicy {
 	}
 
 	/** An email that failed is tried again later: its place must not be used up by the failure. */
-	public function release(int $fileId, string $address, bool $signedIn): void {
-		if ($signedIn || ($cache = $this->cache()) === null) {
+	public function release(int $fileId, string $address, bool $accountAddress): void {
+		if ($accountAddress || ($cache = $this->cache()) === null) {
 			return;
 		}
 		try {

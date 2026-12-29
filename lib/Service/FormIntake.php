@@ -122,7 +122,7 @@ class FormIntake {
 			}
 		}
 		$form['modified_at'] = date('c');
-		return $this->schema->check($form);
+		return $this->schema->check($form, $current);
 	}
 
 	/**

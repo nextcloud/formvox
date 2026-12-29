@@ -8,8 +8,10 @@ use OCA\FormVox\Controller\PublicController;
 use OCA\FormVox\Middleware\ExceptionMiddleware;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Service\AnswerValidator;
+use OCA\FormVox\Service\BrandingPalette;
 use OCA\FormVox\Service\BrandingService;
 use OCA\FormVox\Service\ChallengeService;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\IndexService;
@@ -21,6 +23,7 @@ use OCA\FormVox\Service\UploadService;
 use OCA\FormVox\Tests\Unit\Support\EnglishL10N;
 use OCA\FormVox\Tests\Unit\Support\ReversibleCrypto;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\AnonRateLimit;
 use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\Response;
@@ -37,7 +40,10 @@ use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserSession;
 use OCP\Lock\LockedException;
+use OCP\Mail\IMailer;
 use OCP\Security\Bruteforce\IThrottler;
+use OCP\Security\RateLimiting\ILimiter;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -73,6 +79,9 @@ class PublicControllerTest extends TestCase {
 	private IThrottler $throttler;
 	private IDateTimeFormatter $dateTimeFormatter;
 	private IDateTimeZone $timeZone;
+	private IMailer $mailer;
+	private ILimiter $limiter;
+	private bool $externalImages = false;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -92,6 +101,9 @@ class PublicControllerTest extends TestCase {
 		$this->challengeService = $this->createMock(ChallengeService::class);
 		$this->jobList = $this->createMock(IJobList::class);
 		$this->initialState = $this->createMock(IInitialState::class);
+		$this->limiter = $this->createMock(ILimiter::class);
+		$this->mailer = $this->createMock(IMailer::class);
+		$this->mailer->method('validateMailAddress')->willReturnCallback(fn (string $address): bool => preg_match('/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i', $address) === 1);
 
 		// Sensible defaults so success paths don't crash on unmocked calls.
 		$this->brandingService->method('getBranding')->willReturn(['color' => '#fff']);
@@ -123,7 +135,24 @@ class PublicControllerTest extends TestCase {
 			$this->dateTimeFormatter,
 			$this->timeZone,
 			$this->jobList,
+			$this->mailer,
+			$this->limiter,
+			$this->externalImagesPolicy(),
 		);
+	}
+
+	/** The real policy, on the admin's switch as $externalImages says; apart from $config, which tests stub whole. */
+	private function externalImagesPolicy(): ExternalImagesPolicy {
+		$config = $this->createMock(IConfig::class);
+		$config->method('getAppValue')->willReturnCallback(
+			fn (string $app, string $key, string $default = '') => $key === 'allow_external_images' ? ($this->externalImages ? 'true' : 'false') : $default
+		);
+		return new ExternalImagesPolicy($config);
+	}
+
+	private static function imgSrc(Response $response): string {
+		preg_match('/img-src [^;]*/', $response->getHeaders()['Content-Security-Policy'] ?? '', $match);
+		return $match[0] ?? '';
 	}
 
 	/**
@@ -288,6 +317,37 @@ class PublicControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $resp->getStatus());
 	}
 
+	/** The page gets the cookie's own proof, so a reload does not stretch the hour. */
+	public function testShowFormWithThePasswordCookieGivesThePageThatProof(): void {
+		$hash = password_hash('secret', PASSWORD_DEFAULT);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => $hash]));
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->request->method('getCookie')->willReturn('cookieval');
+		$this->challengeService->method('verifyPasswordToken')->with('cookieval', 1, $this->anything())->willReturn(true);
+		$state = [];
+		$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$state): void {
+			$state[$key] = $value;
+		});
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+		$this->assertSame('cookieval', $state['passwordToken'] ?? null);
+		$this->assertSame([], $resp->getCookies(), 'no new cookie');
+	}
+
+	public function testAFormWithoutPasswordGivesThePageNoProof(): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith());
+		$this->userSession->method('getUser')->willReturn(null);
+		$state = [];
+		$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$state): void {
+			$state[$key] = $value;
+		});
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+		$this->assertSame(Http::STATUS_OK, $resp->getStatus());
+		$this->assertArrayHasKey('form', $state);
+		$this->assertArrayNotHasKey('passwordToken', $state);
+	}
+
 	public function testShowFormSuccessProvidesInitialStateWithStrippedSettings(): void {
 		$form = $this->formWith(
 			[
@@ -345,10 +405,27 @@ class PublicControllerTest extends TestCase {
 		$this->assertSame(['q1' => ['a' => 3]], $providedForm['_index']['answer_counts']);
 	}
 
-	/** A signed-in respondent is written to at their account's address: the page learns it to say so. */
-	public function testASignedInRespondentLearnsWhereTheirConfirmationGoes(): void {
-		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['sendConfirmationEmail' => true]));
-		$this->loginAs('alice')->method('getEMailAddress')->willReturn('alice@school.example');
+	/** @return array<string, array{?string, bool}> the account's address, and whether the page hears it has one */
+	public static function accountAddresses(): array {
+		return [
+			'an address' => ['alice@school.example', true],
+			'one with spaces around' => [' alice@school.example ', true],
+			'none' => [null, false],
+			'only spaces' => ['  ', false],
+			// As the confirmation judges it: not a valid e-mail address, so the page asks for one.
+			'one the mailer refuses' => ['alice at school', false],
+		];
+	}
+
+	/**
+	 * Where the form records who answered a signed-in respondent is written to at their account's address: the page learns
+	 * whether there is one, never the address.
+	 *
+	 * @dataProvider accountAddresses
+	 */
+	public function testASignedInRespondentLearnsWhetherTheirConfirmationCanGo(?string $address, bool $hasEmail): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['anonymous' => false, 'sendConfirmationEmail' => true]));
+		$this->loginAs('alice')->method('getEMailAddress')->willReturn($address);
 		$captured = [];
 		$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$captured): void {
 			$captured[$key] = $value;
@@ -356,19 +433,65 @@ class PublicControllerTest extends TestCase {
 
 		$this->respond('showForm', 1, 'TOKEN');
 
-		$this->assertSame(['email' => 'alice@school.example'], $captured['respondent']);
+		$this->assertSame(['hasEmail' => $hasEmail], $captured['respondent']);
+		$this->assertStringNotContainsString('alice@', (string)json_encode($captured));
+	}
+
+	/** @return array<string, array{array, array, ?string, array}> the form's settings, the address question, the account's address, what the page learns */
+	public static function addressForTheFormsOwnQuestion(): array {
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true];
+		$generated = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$recorded = ['anonymous' => false];
+		return [
+			'the form\'s own question: the address to start from' => [$recorded, $own, ' alice@school.example ', ['hasEmail' => true, 'email' => 'alice@school.example']],
+			'the form\'s own question, login required too: the address to start from' => [$recorded + ['require_login' => true], $own, 'alice@school.example', ['hasEmail' => true, 'email' => 'alice@school.example']],
+			'only the generated question: not asked, so no address' => [$recorded, $generated, 'alice@school.example', ['hasEmail' => true]],
+			'the form\'s own question, no address on the account' => [$recorded, $own, null, ['hasEmail' => false]],
+			'the form\'s own question, one the mailer refuses' => [$recorded, $own, 'alice at school', ['hasEmail' => false]],
+		];
+	}
+
+	/**
+	 * Only with a question of the form's own marked as their e-mail, on a form that records who answered, does the page get
+	 * the account's address, to put in it.
+	 *
+	 * @dataProvider addressForTheFormsOwnQuestion
+	 */
+	public function testTheAccountsAddressGoesOnlyWithTheFormsOwnQuestion(array $settings, array $question, ?string $address, array $respondent): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['sendConfirmationEmail' => true] + $settings, ['questions' => [['id' => 'q1', 'type' => 'text'], $question]]));
+		$this->loginAs('alice')->method('getEMailAddress')->willReturn($address);
+		$captured = [];
+		$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$captured): void {
+			$captured[$key] = $value;
+		});
+
+		$this->respond('showForm', 1, 'TOKEN');
+
+		$this->assertSame($respondent, $captured['respondent']);
+		$this->assertStringNotContainsString('alice@', (string)json_encode(array_diff_key($captured, ['respondent' => true])), 'nowhere else');
 	}
 
 	/** @return array<string, array{array, bool}> the form's settings, and whether someone is signed in */
 	public static function noConfirmationToSpeakOf(): array {
-		return ['anonymous' => [['sendConfirmationEmail' => true], false], 'no confirmation email' => [[], true]];
+		$own = ['questions' => [['id' => 'q1', 'type' => 'text'], ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true]]];
+		return [
+			'not signed in' => [['sendConfirmationEmail' => true], false],
+			'no confirmation email' => [['anonymous' => false], true],
+			// An anonymous form asks everyone the address and never uses the account: the page needs nothing of it.
+			'answers stored anonymously, signed in' => [['sendConfirmationEmail' => true], true],
+			'answers stored anonymously, login required' => [['sendConfirmationEmail' => true, 'require_login' => true], true],
+			'answers stored anonymously, restricted' => [['sendConfirmationEmail' => true, 'anonymous' => true, 'allowed_users' => ['alice']], true],
+			'answers stored anonymously, the form\'s own question' => [['sendConfirmationEmail' => true, 'require_login' => true] + $own, true],
+		];
 	}
 
 	/**
+	 * Only a signed-in respondent of a form that records who answered and confirms hears anything of their account.
+	 *
 	 * @dataProvider noConfirmationToSpeakOf
 	 */
 	public function testOnlyASignedInRespondentOfAFormThatConfirmsLearnsIt(array $settings, bool $signedIn): void {
-		$this->formRepository->method('loadPublic')->willReturn($this->formWith($settings));
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(array_diff_key($settings, ['questions' => true]), array_intersect_key($settings, ['questions' => true])));
 		if ($signedIn) {
 			$this->loginAs('alice')->method('getEMailAddress')->willReturn('alice@school.example');
 		} else {
@@ -383,6 +506,43 @@ class PublicControllerTest extends TestCase {
 
 		$this->assertArrayHasKey('form', $captured);
 		$this->assertArrayNotHasKey('respondent', $captured);
+	}
+
+	/**
+	 * A draft belongs to whoever fills it in: on every form page a signed-in visitor's account, hashed; nothing for a
+	 * visitor who is not signed in.
+	 *
+	 * @dataProvider publicPages
+	 */
+	public function testTheFormPageSaysWhoseDraftItIs(string $page): void {
+		$this->realChallenges();
+		$this->config->method('getAppValue')->willReturn('*');
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith());
+		$owners = [];
+		foreach (['alice', 'bob', null] as $uid) {
+			$this->userSession = $this->createMock(IUserSession::class);
+			if ($uid === null) {
+				$this->userSession->method('getUser')->willReturn(null);
+			} else {
+				$this->loginAs($uid);
+			}
+			$this->initialState = $this->createMock(IInitialState::class);
+			$captured = [];
+			$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$captured): void {
+				$captured[$key] = $value;
+			});
+
+			$this->controller()->$page(1, 'TOKEN');
+
+			$this->assertArrayHasKey('form', $captured);
+			$owners[$uid ?? 'nobody'] = $captured['draftOwner'] ?? null;
+		}
+
+		$this->assertSame($this->realChallenges->draftOwner('alice'), $owners['alice']);
+		$this->assertSame($this->realChallenges->draftOwner('bob'), $owners['bob']);
+		$this->assertNotSame($owners['alice'], $owners['bob']);
+		$this->assertStringNotContainsString('alice', (string)$owners['alice']);
+		$this->assertNull($owners['nobody']);
 	}
 
 	private function quizForm(): array {
@@ -583,6 +743,52 @@ class PublicControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_CREATED, $resp->getStatus());
 	}
 
+	/** A frame on another site sends no cookie; the page sends its proof as a header (#178). */
+	public function testSubmitPasswordHeaderBypassesPasswordGate(): void {
+		$hash = password_hash('secret', PASSWORD_DEFAULT);
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => $hash]));
+		$this->request->method('getCookie')->willReturn(null);
+		$this->request->method('getHeader')->willReturnCallback(fn (string $name): string => $name === 'X-FormVox-Password-Token' ? 'hv' : '');
+		$this->challengeService->method('verifyPasswordToken')->with('hv', 1, $this->anything())->willReturn(true);
+		$this->responseService->method('submitAnonymousWithForm')
+			->willReturn(['id' => 'resp1', 'submitted_at' => '2026-01-01T00:00:00Z']);
+
+		$resp = $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], ['p' => 'x']);
+		$this->assertSame(Http::STATUS_CREATED, $resp->getStatus());
+	}
+
+	public function testSubmitWithAnInvalidPasswordHeaderAsksForThePassword(): void {
+		$hash = password_hash('secret', PASSWORD_DEFAULT);
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => $hash]));
+		$this->request->method('getCookie')->willReturn(null);
+		$this->request->method('getHeader')->willReturnCallback(fn (string $name): string => $name === 'X-FormVox-Password-Token' ? 'stale' : '');
+		$this->challengeService->method('verifyPasswordToken')->willReturn(false);
+		$this->request->method('getParam')->willReturn('');
+
+		$resp = $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], ['p' => 'x']);
+		$this->assertSame([Http::STATUS_UNAUTHORIZED, 'password_required'], [$resp->getStatus(), $resp->getData()['reason'] ?? null]);
+	}
+
+	/** A tab opened before a new password sends a stale header; the fresh cookie next to it still counts. */
+	public function testSubmitWithAStaleHeaderFallsBackToAValidCookie(): void {
+		$hash = password_hash('secret', PASSWORD_DEFAULT);
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => $hash]));
+		$this->request->method('getCookie')->willReturn('cv');
+		$this->request->method('getHeader')->willReturnCallback(fn (string $name): string => $name === 'X-FormVox-Password-Token' ? 'stale' : '');
+		$this->challengeService->method('verifyPasswordToken')->willReturnCallback(fn (?string $proof): bool => $proof === 'cv');
+		$this->responseService->method('submitAnonymousWithForm')
+			->willReturn(['id' => 'resp1', 'submitted_at' => '2026-01-01T00:00:00Z']);
+
+		$resp = $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], ['p' => 'x']);
+		$this->assertSame(Http::STATUS_CREATED, $resp->getStatus());
+	}
+
 	public function testSubmitRestrictionsForbiddenWhenUserNotAllowed(): void {
 		$this->challengeService->method('verify')->willReturn(true);
 		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['allowed_users' => ['bob']]));
@@ -696,6 +902,207 @@ class PublicControllerTest extends TestCase {
 		$this->responseService->expects($this->never())->method('submitAuthenticated');
 
 		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', ['q1' => 'a'], ['p' => 'x'])->getStatus());
+	}
+
+	private const TYPED_ADDRESS_LIMIT = PublicController::class . '::submitToTypedAddress';
+
+	/** A form with the confirmation on whose address question is $address: the generated one, or one of the form's own. */
+	private function confirmingForm(array $settings, array $address = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']]): array {
+		return $this->formWith($settings + ['anonymous' => true, 'sendConfirmationEmail' => true], ['questions' => [['id' => 'q1', 'type' => 'text'], $address]]);
+	}
+
+	/** @return array<string, array{?string, array, array, bool}> the account's address, the form's settings, the answers, whether it is counted */
+	public static function typedAddressCounted(): array {
+		$typed = ['q1' => 'a', 'g1' => 'typed@example.org'];
+		return [
+			'no address on the account, one typed' => [null, [], $typed, true],
+			'one the mailer refuses, one typed' => ['alice at school', [], $typed, true],
+			'restricted to people, no address, one typed' => [null, ['allowed_users' => ['dave']], $typed, true],
+			'an address on the account, another one typed' => ['dave@school.example', [], $typed, true],
+			'an address on the account, another one typed where login is required' => ['dave@school.example', ['require_login' => true], $typed, true],
+			'their own address typed' => ['dave@school.example', [], ['q1' => 'a', 'g1' => ' Dave@School.EXAMPLE '], false],
+			'no address, none typed: no confirmation goes' => [null, [], ['q1' => 'a'], false],
+			'an address on the account, none typed: no confirmation goes' => ['dave@school.example', [], ['q1' => 'a'], false],
+			'no address, an empty one typed' => [null, [], ['q1' => 'a', 'g1' => ''], false],
+			'no confirmation' => [null, ['sendConfirmationEmail' => false], $typed, false],
+		];
+	}
+
+	/**
+	 * A signed-in respondent proves no work, so where their confirmation would go to an address they typed, each submit
+	 * counts towards the anonymous submit limit, per account; one that goes to the account's own address is not counted.
+	 *
+	 * @dataProvider typedAddressCounted
+	 */
+	public function testASubmitToATypedAddressCountsPerAccount(?string $address, array $settings, array $answers, bool $counted): void {
+		$user = $this->loginAs('dave', 'Dave D');
+		$user->method('getEMailAddress')->willReturn($address);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm($settings));
+		$calls = [];
+		$this->limiter->expects($counted ? $this->once() : $this->never())->method('registerUserRequest')
+			->with(self::TYPED_ADDRESS_LIMIT, 25000, 3600, $user)
+			->willReturnCallback(function () use (&$calls): void {
+				$calls[] = 'counted';
+			});
+		$this->responseService->method('submitAnonymousWithForm')->willReturnCallback(function () use (&$calls): array {
+			$calls[] = 'stored';
+			return ['id' => 'x', 'submitted_at' => 'now'];
+		});
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', $answers)->getStatus());
+		$this->assertSame($counted ? ['counted', 'stored'] : ['stored'], $calls);
+	}
+
+	/** @return array<string, array{?string, array, array, array, string, bool}> the account's address, the settings, the address question, the answers, where it goes, whether counted */
+	public static function settledAtSubmit(): array {
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true];
+		$generated = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$recorded = ['anonymous' => false];
+		return [
+			'the account\'s address kept' => ['dave@school.example', $recorded, $own, ['q1' => 'a', 'own' => 'Dave@School.example'], 'account', false],
+			'the account\'s address emptied' => ['dave@school.example', $recorded, $own, ['q1' => 'a', 'own' => ''], 'account', false],
+			'another address given' => ['dave@school.example', $recorded, $own, ['q1' => 'a', 'own' => 'dave@home.example'], 'typed', true],
+			'an account with an address, the generated question' => ['dave@school.example', $recorded, $generated, ['q1' => 'a', 'g1' => 'dave@home.example'], 'account', false],
+			'no address on the account, one typed' => [null, $recorded, $own, ['q1' => 'a', 'own' => 'dave@home.example'], 'typed', true],
+			'no address on the account, none typed' => [null, $recorded, $own, ['q1' => 'a'], 'typed', false],
+		];
+	}
+
+	/**
+	 * Where the form records who answered, where the confirmation goes is settled at submit and kept with the response;
+	 * only a typed address is counted, so the count and the email cannot part ways later.
+	 *
+	 * @dataProvider settledAtSubmit
+	 */
+	public function testWhereTheConfirmationGoesIsSettledAtSubmit(?string $address, array $settings, array $question, array $answers, string $target, bool $counted): void {
+		$this->loginAs('dave', 'Dave D')->method('getEMailAddress')->willReturn($address);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm($settings, $question));
+		$this->limiter->expects($counted ? $this->once() : $this->never())->method('registerUserRequest');
+		$this->responseService->expects($this->once())->method('submitAuthenticated')
+			->with(1, $this->anything(), $answers, 'dave', 'Dave D', null, null, $target)
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', $answers)->getStatus());
+	}
+
+	/** @return array<string, array{?string, array, array, array, ?string, string, bool}> the account's address, the settings, the address question, the answers, who is counted as one, where it goes, whether counted */
+	public static function settledOnAnAnonymousForm(): array {
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true];
+		$generated = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$dave = 'dave@school.example';
+		return [
+			'the generated field, their own address' => [$dave, [], $generated, ['q1' => 'a', 'g1' => 'Dave@School.example'], null, 'own', false],
+			'the generated field, another address' => [$dave, [], $generated, ['q1' => 'a', 'g1' => 'dave@home.example'], null, 'typed', true],
+			'the generated field left empty: nothing goes, never to the account' => [$dave, [], $generated, ['q1' => 'a'], null, 'typed', false],
+			'the form\'s own question, their own address' => [$dave, [], $own, ['q1' => 'a', 'own' => 'dave@school.example'], null, 'own', false],
+			'the form\'s own question, another address' => [$dave, [], $own, ['q1' => 'a', 'own' => 'dave@home.example'], null, 'typed', true],
+			'the form\'s own question left empty' => [$dave, [], $own, ['q1' => 'a', 'own' => ''], null, 'typed', false],
+			'no address on the account, one typed' => [null, [], $generated, ['q1' => 'a', 'g1' => 'dave@school.example'], null, 'typed', true],
+			'login required, their own address' => [$dave, ['require_login' => true], $generated, ['q1' => 'a', 'g1' => 'dave@school.example'], 'dave', 'own', false],
+			'login required, another address' => [$dave, ['require_login' => true], $generated, ['q1' => 'a', 'g1' => 'dave@home.example'], 'dave', 'typed', true],
+			'restricted, their own address' => [$dave, ['allowed_users' => ['dave']], $own, ['q1' => 'a', 'own' => 'dave@school.example'], 'dave', 'own', false],
+		];
+	}
+
+	/**
+	 * A form that stores answers anonymously never sends to the account: the typed address, whose comparison with the
+	 * account's own is all that is kept; the account goes along only to count a repeat, as before.
+	 *
+	 * @dataProvider settledOnAnAnonymousForm
+	 */
+	public function testOnAnAnonymousFormOnlyWhetherTheTypedAddressIsTheirOwnIsSettled(?string $address, array $settings, array $question, array $answers, ?string $repeatOf, string $target, bool $counted): void {
+		$this->loginAs('dave', 'Dave D')->method('getEMailAddress')->willReturn($address);
+		$this->groupManager->method('isInGroup')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm($settings, $question));
+		$this->limiter->expects($counted ? $this->once() : $this->never())->method('registerUserRequest');
+		$this->challengeService->expects($this->never())->method('verify');
+		$this->responseService->expects($this->never())->method('submitAuthenticated');
+		$this->responseService->expects($this->once())->method('submitAnonymousWithForm')
+			->with(1, $this->anything(), $answers, $this->anything(), $repeatOf, null, null, $target)
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', $answers)->getStatus());
+	}
+
+	/** Where everyone signs in too: another address in the form's own question is where it goes, and counted. */
+	public function testWhereEveryoneSignsInAnotherAddressIsSettledToo(): void {
+		$this->loginAs('dave', 'Dave D')->method('getEMailAddress')->willReturn('dave@school.example');
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true];
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm(['anonymous' => false], $own));
+		$this->limiter->expects($this->once())->method('registerUserRequest');
+		$this->responseService->expects($this->once())->method('submitAuthenticated')
+			->with(1, $this->anything(), $this->anything(), 'dave', 'Dave D', null, null, 'typed')
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', ['q1' => 'a', 'own' => 'dave@home.example'])->getStatus());
+	}
+
+	/** A visitor who is not signed in, or a form without the confirmation: nothing to settle. */
+	public function testNothingIsSettledWithoutAnAccountOrAConfirmation(): void {
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm([]));
+		$this->responseService->expects($this->once())->method('submitAnonymousWithForm')
+			->with(1, $this->anything(), $this->anything(), $this->anything(), null, null, null, null)
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->respond('submit', 1, 'TOKEN', ['q1' => 'a', 'g1' => 'typed@example.org'], ['p' => 'x']);
+	}
+
+	public function testNothingIsSettledWithoutTheConfirmation(): void {
+		$this->loginAs('dave', 'Dave D')->method('getEMailAddress')->willReturn('dave@school.example');
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm(['sendConfirmationEmail' => false]));
+		$this->responseService->expects($this->once())->method('submitAnonymousWithForm')
+			->with(1, $this->anything(), $this->anything(), $this->anything(), null, null, null, null)
+			->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->respond('submit', 1, 'TOKEN', ['q1' => 'a']);
+	}
+
+	/** Where everyone signs in, the form's own address question is still asked: typed there, it counts as well. */
+	public function testATypedAddressCountsWhereEveryoneSignsInToo(): void {
+		$user = $this->loginAs('dave', 'Dave D');
+		$user->method('getEMailAddress')->willReturn(null);
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true];
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm(['anonymous' => false], $own));
+		$this->limiter->expects($this->once())->method('registerUserRequest')->with(self::TYPED_ADDRESS_LIMIT, 25000, 3600, $user);
+		$this->responseService->expects($this->once())->method('submitAuthenticated')->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', ['q1' => 'a', 'own' => 'typed@example.org'])->getStatus());
+	}
+
+	/** A visitor who is not signed in proves work for each submit (ALTCHA) and is counted per network: not per account. */
+	public function testAVisitorWhoIsNotSignedInIsNotCountedPerAccount(): void {
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->challengeService->method('verify')->willReturn(true);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm([]));
+		$this->limiter->expects($this->never())->method('registerUserRequest');
+		$this->responseService->method('submitAnonymousWithForm')->willReturn(['id' => 'x', 'submitted_at' => 'now']);
+
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('submit', 1, 'TOKEN', ['q1' => 'a', 'g1' => 'typed@example.org'], ['p' => 'x'])->getStatus());
+	}
+
+	/** Over the limit nothing is stored, and Nextcloud answers as for its own limit: FormVox leaves the exception to it. */
+	public function testOverTheLimitNothingIsStored(): void {
+		$this->loginAs('dave', 'Dave D')->method('getEMailAddress')->willReturn(null);
+		$this->formRepository->method('loadPublic')->willReturn($this->confirmingForm([]));
+		$exceeded = new class() extends \Exception implements IRateLimitExceededException {
+		};
+		$this->limiter->method('registerUserRequest')->willThrowException($exceeded);
+		$this->responseService->expects($this->never())->method('submitAnonymousWithForm');
+
+		try {
+			$this->respond('submit', 1, 'TOKEN', ['q1' => 'a', 'g1' => 'typed@example.org']);
+			$this->fail('stored over the limit');
+		} catch (IRateLimitExceededException $e) {
+			$this->assertSame($exceeded, $e);
+		}
+	}
+
+	/** The limit and its window are the anonymous submit's own, so the two cannot drift apart. */
+	public function testThePerAccountLimitIsTheAnonymousOne(): void {
+		$attribute = (new \ReflectionMethod(PublicController::class, 'submit'))->getAttributes(AnonRateLimit::class)[0]->newInstance();
+		$this->assertSame([25000, 3600], [$attribute->getLimit(), $attribute->getPeriod()]);
 	}
 
 	/** Anonymous without a login requirement: whoever is signed in, they count like any visitor. */
@@ -920,6 +1327,73 @@ class PublicControllerTest extends TestCase {
 	}
 
 	// ======================================================================
+	// External images (#170)
+	// ======================================================================
+
+	/**
+	 * Every way to the form page, each with the admin's switch off and on.
+	 *
+	 * @return array<string, array{string, bool}>
+	 */
+	public static function formPageEntriesAndSwitch(): array {
+		$cases = [];
+		foreach (['showForm', 'authenticate', 'embedForm', 'embedAuthenticate'] as $entry) {
+			$cases["$entry, switched off"] = [$entry, false];
+			$cases["$entry, switched on"] = [$entry, true];
+		}
+		return $cases;
+	}
+
+	/**
+	 * @dataProvider formPageEntriesAndSwitch
+	 */
+	public function testTheFormPageLoadsOutsideImagesOnlyWhenTheAdminAllowsIt(string $entry, bool $allowed): void {
+		$this->externalImages = $allowed;
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith());
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->config->method('getAppValue')->willReturn('*');
+
+		$resp = $this->respond($entry, 1, 'TOKEN');
+
+		$this->assertInstanceOf(TemplateResponse::class, $resp);
+		$this->assertSame('public/respond', $resp->getTemplateName());
+		$imgSrc = self::imgSrc($resp);
+		$this->assertStringStartsWith('img-src ', $imgSrc);
+		$this->assertSame($allowed, str_contains($imgSrc, ' https:'), $imgSrc);
+		// The ALTCHA worker keeps its exception alongside.
+		$this->assertStringContainsString('worker-src blob:', $resp->getHeaders()['Content-Security-Policy'] ?? '');
+	}
+
+	public function testThePasswordPageStaysClosedToOutsideImages(): void {
+		// It shows none of the form's descriptions or blocks.
+		$this->externalImages = true;
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => password_hash('secret', PASSWORD_DEFAULT)]));
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->request->method('getParam')->willReturn(null);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+
+		$this->assertInstanceOf(TemplateResponse::class, $resp);
+		$this->assertSame('public/password', $resp->getTemplateName());
+		$this->assertStringNotContainsString(' https:', self::imgSrc($resp));
+	}
+
+	public function testTheClosedAndRefusedPagesStayClosedToOutsideImages(): void {
+		$this->externalImages = true;
+		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['allowed_users' => ['bob']]));
+		$this->loginAs('carol');
+		$this->groupManager->method('isInGroup')->willReturn(false);
+
+		$refused = $this->respond('showForm', 1, 'TOKEN');
+		$missing = $this->respond('showForm', 1, 'WRONG');
+
+		$this->assertSame(Http::STATUS_FORBIDDEN, $refused->getStatus());
+		$this->assertSame(Http::STATUS_NOT_FOUND, $missing->getStatus());
+		$this->assertStringNotContainsString(' https:', self::imgSrc($refused));
+		$this->assertStringNotContainsString(' https:', self::imgSrc($missing));
+	}
+
+	// ======================================================================
 	// authenticate()
 	// ======================================================================
 
@@ -965,6 +1439,84 @@ class PublicControllerTest extends TestCase {
 		$this->assertSame(Http::STATUS_OK, $resp->getStatus());
 	}
 
+	/**
+	 * A visitor without the password sees the form's colours, and nothing else of what the form shows.
+	 */
+	public function testThePasswordPageWearsTheFormsColoursAndNothingElse(): void {
+		$branding = [
+			'layout' => ['header' => [['id' => 'h', 'type' => 'heading', 'settings' => ['text' => 'Secret campaign']]], 'footer' => [], 'thankYou' => []],
+			'globalStyles' => ['primaryColor' => '#ffeb3b', 'backgroundColor' => '#0b1f3a', 'fontFamily' => 'default'],
+		];
+		$this->formRepository->method('loadPublic')->willReturn($this->protectedForm(['branding' => $branding]));
+		$this->request->method('getParam')->willReturn(null);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+
+		$this->assertInstanceOf(TemplateResponse::class, $resp);
+		$this->assertSame('public/password', $resp->getTemplateName());
+		$tokens = $resp->getParams()['brandingTokens'];
+		$this->assertSame(BrandingPalette::tokens($branding['globalStyles']), $tokens);
+		$this->assertSame('#ffeb3b', $tokens['--formvox-accent']);
+		$this->assertSame('#0b1f3a', $tokens['--formvox-bg-primary']);
+		$this->assertStringNotContainsString('Secret campaign', json_encode($resp->getParams()));
+	}
+
+	public function testAWrongPasswordKeepsTheFormsColours(): void {
+		$this->formRepository->method('loadPublic')->willReturn($this->protectedForm(['branding' => ['globalStyles' => ['backgroundColor' => '#808080']]]));
+		$this->request->method('getParam')->willReturn('wrong');
+
+		$resp = $this->respond('authenticate', 1, 'TOKEN');
+
+		$this->assertSame('Incorrect password', $resp->getParams()['error']);
+		$this->assertSame('#808080', $resp->getParams()['brandingTokens']['--formvox-bg-primary']);
+	}
+
+	public function testAFormWithoutItsOwnThemeWearsTheInstancesColours(): void {
+		$this->brandingService = $this->createMock(BrandingService::class);
+		$this->brandingService->method('getBranding')->willReturn(['layout' => [], 'globalStyles' => ['primaryColor' => '#e07a5f', 'backgroundColor' => '#fff8f0']]);
+		$this->formRepository->method('loadPublic')->willReturn($this->protectedForm());
+		$this->request->method('getParam')->willReturn(null);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+
+		$this->assertSame(BrandingPalette::tokens(['primaryColor' => '#e07a5f', 'backgroundColor' => '#fff8f0']), $resp->getParams()['brandingTokens']);
+	}
+
+	/**
+	 * @return array<string, array{mixed}>
+	 */
+	public static function noColours(): array {
+		return [
+			'an instance that never chose any' => [['fontFamily' => 'default']],
+			'no styles at all' => [null],
+			'styles that are no list' => ['#ffffff'],
+			'values that are no colours' => [['primaryColor' => '#fff;background:url(https://example.org/x)', 'backgroundColor' => '#fff}</style><script>alert(1)</script>']],
+		];
+	}
+
+	/**
+	 * @dataProvider noColours
+	 */
+	public function testWithoutColoursThePasswordPageFollowsTheVisitorsTheme(mixed $globalStyles): void {
+		$this->brandingService = $this->createMock(BrandingService::class);
+		$this->brandingService->method('getBranding')->willReturn(['layout' => [], 'globalStyles' => $globalStyles]);
+		$this->formRepository->method('loadPublic')->willReturn($this->protectedForm());
+		$this->request->method('getParam')->willReturn(null);
+
+		$resp = $this->respond('showForm', 1, 'TOKEN');
+
+		$this->assertSame('public/password', $resp->getTemplateName());
+		$this->assertSame([], $resp->getParams()['brandingTokens']);
+	}
+
+	/** A form behind a password, asked for by a visitor without a cookie. */
+	private function protectedForm(array $extra = []): array {
+		$this->userSession->method('getUser')->willReturn(null);
+		$this->request->method('getCookie')->willReturn(null);
+		$this->challengeService->method('verifyPasswordToken')->willReturn(false);
+		return $this->formWith(['share_password_hash' => password_hash('secret', PASSWORD_DEFAULT)], $extra);
+	}
+
 	public function testAuthenticateCorrectPasswordRendersFormAndSetsCookie(): void {
 		$hash = password_hash('secret', PASSWORD_DEFAULT);
 		$this->formRepository->method('loadPublic')->willReturn($this->formWith(['share_password_hash' => $hash]));
@@ -980,9 +1532,10 @@ class PublicControllerTest extends TestCase {
 		$resp = $this->respond('authenticate', 1, 'TOKEN');
 		$this->assertInstanceOf(TemplateResponse::class, $resp);
 		$this->assertSame(Http::STATUS_OK, $resp->getStatus());
-		// Cookie set for password verification carry-over.
+		// One proof: in the cookie for the link, on the page for a frame on another site (#178).
 		$cookies = $resp->getCookies();
-		$this->assertArrayHasKey('formvox_pw_1', $cookies);
+		$this->assertNotSame('', $captured['passwordToken'] ?? '');
+		$this->assertSame($captured['passwordToken'], $cookies['formvox_pw_1']['value'] ?? null);
 		// Sensitive settings stripped from provided state.
 		$this->assertArrayNotHasKey('public_token', $captured['form']['settings']);
 	}
@@ -1538,6 +2091,46 @@ class PublicControllerTest extends TestCase {
 
 		$this->params['tempResponseId'] = '6f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f';
 		$this->assertSame(Http::STATUS_TOO_MANY_REQUESTS, $this->respond('uploadFile', 1, 'TOKEN')->getStatus(), 'not another fill');
+	}
+
+	/** In a frame on another site no cookie comes along: the proof the page got lets files in, for this password only (#178). */
+	public function testTheProofOnTheEmbeddedPageWorksWithoutTheCookie(): void {
+		$this->realChallenges();
+		$this->config->method('getAppValue')->willReturn('*');
+		$this->userSession->method('getUser')->willReturn(null);
+		$form = $this->formWith(['share_password_hash' => password_hash('secret', PASSWORD_DEFAULT)], ['questions' => [['id' => 'q1', 'type' => 'file', 'maxFiles' => 3, 'allowedTypes' => ['application/pdf']]]]);
+		$this->formRepository->method('loadPublic')->willReturnCallback(function () use (&$form): array {
+			return $form;
+		});
+		$header = '';
+		$this->request->method('getHeader')->willReturnCallback(function (string $name) use (&$header): string {
+			return $name === 'X-FormVox-Password-Token' ? $header : '';
+		});
+		$this->request->method('getParam')->willReturnCallback(fn (string $key, $default = null) => $this->params[$key] ?? $default);
+		$this->request->method('getUploadedFile')->willReturn(['name' => 'doc.pdf', 'type' => 'application/pdf', 'size' => 100, 'error' => UPLOAD_ERR_OK]);
+		$this->uploadService->method('storeUploadPublic')->willReturn(['fileId' => 99]);
+		$state = [];
+		$this->initialState->method('provideInitialState')->willReturnCallback(function (string $key, $value) use (&$state): void {
+			$state[$key] = $value;
+		});
+		$upload = fn (string $group): array => ['questionId' => 'q1', 'tempResponseId' => $group, 'altcha' => json_encode($this->solved(1))];
+
+		$this->params = ['password' => 'secret'];
+		$page = $this->respond('embedAuthenticate', 1, 'TOKEN');
+		$proof = (string)($state['passwordToken'] ?? '');
+		$this->assertNotSame('', $proof);
+		$this->assertSame($proof, $page->getCookies()['formvox_pw_1']['value'] ?? null, 'the link keeps its cookie');
+
+		$this->params = $upload('5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f');
+		$this->assertSame(Http::STATUS_UNAUTHORIZED, $this->respond('uploadFile', 1, 'TOKEN')->getStatus(), 'no cookie and no header');
+
+		$header = $proof;
+		$this->params = $upload('6f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f');
+		$this->assertSame(Http::STATUS_CREATED, $this->respond('uploadFile', 1, 'TOKEN')->getStatus(), 'the header alone');
+
+		$form['settings']['share_password_hash'] = password_hash('changed', PASSWORD_DEFAULT);
+		$this->params = $upload('7f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f');
+		$this->assertSame(Http::STATUS_UNAUTHORIZED, $this->respond('uploadFile', 1, 'TOKEN')->getStatus(), 'not after a new password');
 	}
 
 	public function testASignedInBusyUploadGetsNoPass(): void {

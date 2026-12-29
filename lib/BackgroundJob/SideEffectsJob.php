@@ -509,7 +509,7 @@ class SideEffectsJob extends QueuedJob {
 						$this->logger->warning('FormVox: the confirmation email of ' . $entryId . ' of form ' . $fileId . ' goes without its PDF after ' . self::PDF_TRIES . ' tries', ['app' => Application::APP_ID]);
 					}
 					$pdf = $withoutPdf ? null : fn (): string => $this->pdfs->of($file, $form, $response, $language);
-					if ($this->mail->send($form, $answers, $language, $pdf, self::accountOf($entry, $response), $fileId, $this->pdfs->fileName($form, $response))) {
+					if ($this->mail->send($form, $answers, $language, $pdf, self::accountOf($entry, $response), $fileId, $this->pdfs->fileName($form, $response), self::targetOf($entry))) {
 						$this->markSent($fileId, $entryId, $effect);
 					} else {
 						$left[] = ResponseOutbox::MAIL;
@@ -525,7 +525,7 @@ class SideEffectsJob extends QueuedJob {
 
 	/**
 	 * The account of a signed-in respondent, whose address the confirmation goes to: as the entry carries it, else as
-	 * the response names them; '' when signed in but not known, so nothing goes to a typed address.
+	 * the response names them; '' when signed in but not known, which gets nothing (ConfirmationMail).
 	 */
 	private static function accountOf(array $entry, array $response): ?string {
 		if (empty($entry['signedIn'])) {
@@ -537,6 +537,15 @@ class SideEffectsJob extends QueuedJob {
 			$account = ($respondent['type'] ?? null) === 'user' && is_string($respondent['user_id'] ?? null) ? $respondent['user_id'] : '';
 		}
 		return $account;
+	}
+
+	/** Where the submit settled the confirmation goes; null for an entry queued before that was kept. */
+	private static function targetOf(array $entry): ?string {
+		$target = $entry['target'] ?? null;
+		if ($target === ConfirmationMail::TO_OWN && empty($entry['signedIn'])) {
+			return $target;
+		}
+		return !empty($entry['signedIn']) && in_array($target, [ConfirmationMail::TO_ACCOUNT, ConfirmationMail::TO_TYPED], true) ? $target : null;
 	}
 
 	/** Tried again like any failed effect. */

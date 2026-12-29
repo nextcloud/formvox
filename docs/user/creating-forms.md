@@ -87,7 +87,7 @@ See [Question Types](question-types.md) for details on each type.
 - **Description** - Optional description shown at the top of the form
 
 ### Submission Settings
-- **Allow multiple submissions** - Let users submit multiple times
+- **Allow multiple submissions** - Let users submit multiple times; off takes [one answer per person](advanced-features.md#one-answer-per-person)
 - **Show progress bar** - Display progress on multi-page forms
 - **Confirmation message** - Custom message after submission
 
@@ -135,6 +135,8 @@ FormVox automatically saves respondents' progress when filling in a form, so the
 ### Notes
 
 - Drafts are stored per browser — switching browsers or devices starts a new session
+- A signed-in respondent has a draft of their own: they get back only the one they left, and a draft left without signing in comes back only for someone who is not signed in
+- Drafts saved before FormVox 1.6.1 do not come back
 - Clearing browser data removes saved drafts
 - This works on both public and authenticated forms
 

@@ -21,6 +21,7 @@ use OCP\IConfig;
 use OCP\IL10N;
 use OCP\IRequest;
 use OCP\Lock\LockedException;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
@@ -168,5 +169,20 @@ class ExceptionMiddlewareTest extends TestCase {
 	public function testOcsExceptionsAreLeftToNextcloud(): void {
 		$this->expectException(OCSNotFoundException::class);
 		$this->middleware()->afterException($this->controller, 'edit', new OCSNotFoundException());
+	}
+
+	/** Over a rate limit a controller counts itself (ILimiter), Nextcloud answers as for its own limits: a 429, nothing logged. */
+	public function testARateLimitIsLeftToNextcloud(): void {
+		$this->logger->expects($this->never())->method('error');
+		foreach (['edit', 'page'] as $method) {
+			$exceeded = new class() extends \Exception implements IRateLimitExceededException {
+			};
+			try {
+				$this->middleware()->afterException($this->controller, $method, $exceeded);
+				$this->fail('answered by FormVox: ' . $method);
+			} catch (IRateLimitExceededException $e) {
+				$this->assertSame($exceeded, $e);
+			}
+		}
 	}
 }

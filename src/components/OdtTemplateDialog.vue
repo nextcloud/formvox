@@ -15,11 +15,11 @@
       <div v-if="hasTemplate" class="template-status">
         <p class="status-active">{{ t('formvox', 'Template active — exports will use this template.') }}</p>
         <div class="template-actions">
-          <NcButton type="secondary" @click="downloadTemplate">
+          <NcButton variant="secondary" @click="downloadTemplate">
             <!-- TRANSLATORS: Verb: button -->
             {{ t('formvox', 'Download template') }}
           </NcButton>
-          <NcButton type="error" @click="deleteTemplate">
+          <NcButton variant="error" @click="deleteTemplate">
             <!-- TRANSLATORS: Verb: button -->
             {{ t('formvox', 'Delete template') }}
           </NcButton>
@@ -43,7 +43,7 @@
         />
         <NcButton
           v-if="selectedFile"
-          type="primary"
+          variant="primary"
           :disabled="uploading"
           @click="uploadTemplate"
         >

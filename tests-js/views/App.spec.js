@@ -142,6 +142,15 @@ describe('views/App', () => {
 		expect(wrapper.vm.getFormUrl({ fileId: 7 })).toBe('/apps/formvox/edit/7')
 	})
 
+	it('links every card to its own form in the editor', async () => {
+		const wrapper = await mountWithForms([
+			{ fileId: 7, title: 'Seven', modifiedAt: '2021-01-01' },
+			{ fileId: 8, title: 'Eight', modifiedAt: '2020-01-01' },
+		])
+		const links = wrapper.findAll('.form-card a.form-card__link').map(a => [a.text(), a.attributes('href')])
+		expect(links).toEqual([['Seven', '/apps/formvox/edit/7'], ['Eight', '/apps/formvox/edit/8']])
+	})
+
 	it('changing the active tab persists it to localStorage', async () => {
 		const wrapper = mountApp()
 		wrapper.vm.activeTab = 'myforms'

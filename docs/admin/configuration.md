@@ -61,6 +61,14 @@ Restrict which external domains can embed FormVox forms:
 
 **Security note:** Restricting embed domains prevents your forms from being embedded on unauthorized websites, reducing the risk of phishing attacks.
 
+#### External Images
+
+Images in form descriptions that are hosted on other websites (Markdown `![alt](https://…)`) are blocked by default. To show them, turn on **Allow loading external images (loosens Content Security Policy)** in the **Settings** tab, under **External images**, or set `allow_external_images` with occ (see [Config Values](#config-values)).
+
+**Security note:** This switch adds `https:` to the `img-src` directive of the Content Security Policy of the form editor and the public form page, embedded forms included, so these pages can then load images from any HTTPS host, tracking pixels included: that host sees the IP address and browser of everyone who opens the form. Other Nextcloud pages are not affected. Images uploaded to FormVox (logo and image blocks) work without it.
+
+Before 1.6.1, FormVox allowed images from any HTTPS address on every Nextcloud page, without a switch.
+
 
 #### PDF Confirmation
 
@@ -73,13 +81,19 @@ the confirmation email all give that one document. Off, no PDF is made for the f
 download or ZIP, the API's PDF route answers `409` with reason `pdf_disabled`, webhooks carry `"pdf": null`, and
 **Attach a PDF of the response** cannot be turned on. An import never gets PDFs, whatever the switch says.
 
-Forms can send respondents their answers as a PDF with the confirmation email. A respondent who is signed in gets the
-confirmation, PDF included, at the e-mail address of their account; an account without one gets no confirmation. By
-default only they get the PDF: an anonymous respondent types the address in, and it is not checked. Under **Settings → PDF
-confirmation**, **Also send the PDF to anonymous respondents** lets anonymous respondents get it too. Then at most 3 such
-emails go to one address a day and 200 per form an hour; above that the email goes without the PDF. Keeping these
-limits needs Redis or Memcached as Nextcloud's memory cache: APCu counts in each PHP process apart. Without one the switch
-is off and cannot be turned on, and Nextcloud's overview of setup checks says so.
+Forms can send respondents their answers as a PDF with the confirmation email. On a form that records who answered, a
+signed-in respondent gets the confirmation, PDF included, at the e-mail address of their account, and is not asked the
+e-mail question the confirmation adds. A question of the form's own marked as their e-mail starts with their account's
+address: another address typed there gets the confirmation as a typed one; their account's address, or the question left
+empty, sends it to the account. An account without an address, or with one that is not a valid e-mail address, gets no
+confirmation unless an address is typed there. A form that stores answers anonymously, also one that requires login,
+never uses the account: everyone, signed in or not, types the address the confirmation goes to, and with none typed
+nothing is sent. By default only an account's own address gets the PDF, also where a signed-in respondent types it on an
+anonymous form; any other typed address is not checked. Under **Settings → PDF confirmation**, **Also send the PDF to
+anonymous respondents** lets a typed address get it too, also that of a signed-in respondent. Then at most 3 such emails
+go to one address a day and 200 per form an hour; above that the email goes without the PDF. Keeping these limits needs
+Redis or Memcached as Nextcloud's memory cache: APCu counts in each PHP process apart. Without one the switch is off and
+cannot be turned on, and Nextcloud's overview of setup checks says so.
 
 #### PDFs and webhooks: server settings that matter
 
@@ -166,6 +180,9 @@ Set configuration via config.php or occ:
 ```bash
 # Disable telemetry
 sudo -u www-data php occ config:app:set formvox telemetry_enabled --value=0
+
+# Allow images from external websites (default: false; true, 1, yes and on all count as on)
+sudo -u www-data php occ config:app:set formvox allow_external_images --value=true
 
 # Set default branding color
 sudo -u www-data php occ config:app:set formvox default_accent_color --value=#0082c9

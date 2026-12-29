@@ -12,7 +12,9 @@ use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Service\AccountAccess;
 use OCA\FormVox\Service\AnswerValidator;
 use OCA\FormVox\Service\ApiKeyService;
+use OCA\FormVox\Service\FormLogic;
 use OCA\FormVox\Service\FormRepository;
+use OCA\FormVox\Service\RespondentEmailField;
 use OCA\FormVox\Service\ResponseService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -43,6 +45,7 @@ class ExternalApiController extends Controller {
 		private FormSanitizer $sanitizer,
 		private IL10N $l,
 		private \OCA\FormVox\Pdf\ResponsePdf $pdfs,
+		private FormLogic $logic = new FormLogic(),
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -112,11 +115,12 @@ class ExternalApiController extends Controller {
 		}
 
 		// Return sanitized form data
+		$notAsked = $this->logic->retired($form);
 		return new DataResponse([
 			'id' => $fileId,
 			'title' => $form['title'] ?? '',
 			'description' => $form['description'] ?? '',
-			'questions' => $form['questions'] ?? [],
+			'questions' => array_map(fn (mixed $q) => self::describeAsAsked($form, $q, $notAsked), is_array($form['questions'] ?? null) ? $form['questions'] : []),
 			'pages' => $form['pages'] ?? [],
 			'pageOrder' => $form['pageOrder'] ?? [],
 			'settings' => [
@@ -338,11 +342,27 @@ class ExternalApiController extends Controller {
 	}
 
 	/**
+	 * A question as the page asks it, so integrations agree: old fields as not asked, the rest required as validated.
+	 *
+	 * @param array<string, true> $notAsked FormLogic::retired(), as the validator and the page leave them out
+	 */
+	private static function describeAsAsked(array $form, mixed $question, array $notAsked): mixed {
+		if (!is_array($question) || !is_scalar($question['id'] ?? null)) {
+			return $question;
+		}
+		if (isset($notAsked[(string)$question['id']])) {
+			return array_replace($question, ['required' => false, 'deprecated' => true]);
+		}
+		return !empty($question['required']) && !RespondentEmailField::isRequired($form, $question) ? array_replace($question, ['required' => false]) : $question;
+	}
+
+	/**
 	 * JSON Schema of the answers, in the question types AnswerValidator checks (M16).
 	 */
 	private function generateJsonSchema(array $form): array {
 		$properties = [];
 		$required = [];
+		$notAsked = $this->logic->retired($form);
 
 		foreach ($form['questions'] ?? [] as $question) {
 			$type = $question['type'] ?? 'text';
@@ -397,8 +417,16 @@ class ExternalApiController extends Controller {
 				default => ['type' => 'string'],
 			};
 
+			// Asked no more, so never required; an update may still correct an old answer, or erase it with null.
+			$retired = isset($notAsked[(string)$question['id']]);
+			if ($retired) {
+				$prop['deprecated'] = true;
+				if (is_string($prop['type'] ?? null)) {
+					$prop['type'] = [$prop['type'], 'null'];
+				}
+			}
 			$properties[(string)$question['id']] = $prop;
-			if ($question['required'] ?? false) {
+			if (RespondentEmailField::isRequired($form, $question) && !$retired) {
 				$required[] = (string)$question['id'];
 			}
 		}

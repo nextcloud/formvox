@@ -18,22 +18,27 @@ const SAFE_CSS = [
 	'border', 'border-radius', 'list-style-type',
 ]
 
-function safeCss(style) {
+// A high-contrast theme draws text and backgrounds itself.
+const COLOURS = ['color', 'background-color']
+
+function safeCss(style, colours) {
 	return String(style).split(';')
 		.map(declaration => declaration.trim())
 		.filter(declaration => {
 			const [property, ...rest] = declaration.split(':')
+			const name = property.trim().toLowerCase()
 			const value = rest.join(':')
-			return SAFE_CSS.includes(property.trim().toLowerCase()) && value.trim() !== '' && !/url\(|expression|javascript:|@import/i.test(value)
+			return SAFE_CSS.includes(name) && (colours || !COLOURS.includes(name)) && value.trim() !== '' && !/url\(|expression|javascript:|@import/i.test(value)
 		})
 		.join('; ')
 }
 
 /**
  * @param {string} html
+ * @param {{colours: boolean}} options colours false drops the text and background colours
  * @return {string}
  */
-export function sanitizeBlockHtml(html) {
+export function sanitizeBlockHtml(html, { colours = true } = {}) {
 	const fragment = DOMPurify.sanitize(html, { ALLOWED_TAGS: TAGS, ALLOWED_ATTR: ATTRIBUTES, RETURN_DOM_FRAGMENT: true })
 	// Also here, so nothing else stays even where DOMPurify cannot remove attributes (a test DOM, for one).
 	for (const element of fragment.querySelectorAll('*')) {
@@ -44,7 +49,7 @@ export function sanitizeBlockHtml(html) {
 		}
 	}
 	for (const element of fragment.querySelectorAll('[style]')) {
-		const css = safeCss(element.getAttribute('style'))
+		const css = safeCss(element.getAttribute('style'), colours)
 		if (css === '') {
 			element.removeAttribute('style')
 		} else {

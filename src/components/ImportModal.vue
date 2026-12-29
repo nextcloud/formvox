@@ -1,6 +1,6 @@
 <template>
-  <!-- TRANSLATORS: Title of the import dialog; verb phrase: import a form -->
-  <NcModal :title="t('formvox', 'Import form')"
+  <!-- Named after the heading of the step it shows; NcModal draws a name above the dialog, not in it. -->
+  <NcModal label-id="formvox-import-heading"
     :show="show"
     @close="$emit('close')"
     size="large"
@@ -22,7 +22,7 @@
       <div class="step-content">
         <!-- Step 0: Choose Source -->
         <div v-if="currentStep === 0" class="step-panel">
-          <h2>{{ t('formvox', 'Choose import source') }}</h2>
+          <h2 id="formvox-import-heading">{{ t('formvox', 'Choose import source') }}</h2>
           <p class="step-description">
             {{ t('formvox', 'Select how you want to import your form.') }}
           </p>
@@ -55,7 +55,7 @@
 
         <!-- Step 1: Connect Microsoft -->
         <div v-if="currentStep === 1" class="step-panel">
-          <h2>{{ t('formvox', 'Connect to Microsoft') }}</h2>
+          <h2 id="formvox-import-heading">{{ t('formvox', 'Connect to Microsoft') }}</h2>
 
           <div v-if="!msConfigured" class="not-configured">
             <NcNoteCard type="warning">
@@ -67,7 +67,7 @@
             <NcNoteCard type="success">
               {{ t('formvox', 'You are connected to Microsoft. Click Next to select a form to import.') }}
             </NcNoteCard>
-            <NcButton type="tertiary" @click="disconnectMs">
+            <NcButton variant="tertiary" @click="disconnectMs">
               <!-- TRANSLATORS: Verb: button that disconnects the Microsoft account -->
               {{ t('formvox', 'Disconnect') }}
             </NcButton>
@@ -75,7 +75,7 @@
 
           <div v-else class="connect-prompt">
             <p>{{ t('formvox', 'Connect your Microsoft account to access your forms.') }}</p>
-            <NcButton type="primary" @click="connectMs" :disabled="connecting">
+            <NcButton variant="primary" @click="connectMs" :disabled="connecting">
               <template #icon>
                 <MicrosoftIcon :size="20" />
               </template>
@@ -87,7 +87,7 @@
 
         <!-- Step 2: Select Form -->
         <div v-if="currentStep === 2" class="step-panel">
-          <h2>{{ t('formvox', 'Select a form to import') }}</h2>
+          <h2 id="formvox-import-heading">{{ t('formvox', 'Select a form to import') }}</h2>
 
           <div v-if="loadingForms" class="loading">
             <NcLoadingIcon :size="32" />
@@ -122,7 +122,7 @@
         <!-- Step 3: Import Options -->
         <div v-if="currentStep === 3" class="step-panel">
           <!-- TRANSLATORS: Heading in the import dialog -->
-          <h2>{{ t('formvox', 'Import options') }}</h2>
+          <h2 id="formvox-import-heading">{{ t('formvox', 'Import options') }}</h2>
 
           <div v-if="selectedMsForm" class="selected-form-preview">
             <h3>{{ selectedMsForm.title }}</h3>
@@ -161,7 +161,7 @@
         <!-- Step 4: Importing -->
         <div v-if="currentStep === 4" class="step-panel">
           <!-- TRANSLATORS: Shown while a form is being imported -->
-          <h2>{{ t('formvox', 'Importing …') }}</h2>
+          <h2 id="formvox-import-heading">{{ t('formvox', 'Importing …') }}</h2>
 
           <div v-if="importing" class="importing">
             <NcLoadingIcon :size="48" />
@@ -206,7 +206,7 @@
             </div>
 
             <div class="import-actions">
-              <NcButton type="primary" @click="openImportedForm">
+              <NcButton variant="primary" @click="openImportedForm">
                 <!-- TRANSLATORS: Verb: button that opens the imported form -->
                 {{ t('formvox', 'Open form') }}
               </NcButton>
@@ -230,7 +230,7 @@
         </NcButton>
         <NcButton
           v-if="currentStep < 3"
-          type="primary"
+          variant="primary"
           :disabled="!canProceed"
           @click="nextStep"
         >
@@ -239,7 +239,7 @@
         </NcButton>
         <NcButton
           v-if="currentStep === 3"
-          type="primary"
+          variant="primary"
           :disabled="!selectedMsForm"
           @click="startImport"
         >

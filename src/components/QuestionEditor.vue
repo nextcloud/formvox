@@ -14,10 +14,16 @@
         <span class="drag-handle" :class="{ disabled: readonly }">
           <DragIcon :size="20" />
         </span>
+        <MoveButtons
+          v-if="!readonly"
+          :can-move-up="canMoveUp"
+          :can-move-down="canMoveDown"
+          @move="$emit('reorder', $event)"
+        />
         <!-- TRANSLATORS: Badge of a text-only block in the editor; keep it short -->
         <span class="section-badge">{{ t('formvox', 'Info block') }}</span>
         <div class="question-actions">
-          <NcButton v-if="!readonly" type="error" @click="$emit('delete')">
+          <NcButton v-if="!readonly" variant="error" @click="$emit('delete')">
             <template #icon>
               <CloseIcon :size="20" />
             </template>
@@ -30,6 +36,7 @@
           v-model="localQuestion.description"
           :align="localQuestion.descriptorAlign || 'left'"
           :disabled="readonly"
+          :label="t('formvox', 'Info block')"
           :placeholder="t('formvox', 'Markdown content shown to respondents (no answer required)')"
           @update:model-value="emitUpdate"
           @update:align="updateDescriptorAlign"
@@ -40,9 +47,9 @@
             <!-- TRANSLATORS: Label: this question has a condition for being shown -->
             <span class="condition-label">{{ t('formvox', 'Condition active') }}</span>
             <!-- TRANSLATORS: Verb: button -->
-            <NcButton type="tertiary" @click="showConditions = true">{{ t('formvox', 'Edit') }}</NcButton>
+            <NcButton variant="tertiary" @click="showConditions = true">{{ t('formvox', 'Edit') }}</NcButton>
             <!-- TRANSLATORS: Verb: button -->
-            <NcButton type="tertiary" @click="updateCondition(null)">{{ t('formvox', 'Remove') }}</NcButton>
+            <NcButton variant="tertiary" @click="updateCondition(null)">{{ t('formvox', 'Remove') }}</NcButton>
           </div>
         </div>
         <ConditionEditor
@@ -53,7 +60,7 @@
           @update="(val) => { updateCondition(val); showConditions = false; }"
           @close="showConditions = false"
         />
-        <NcButton v-else-if="!localQuestion.showIf && !readonly" type="tertiary" @click="showConditions = true">
+        <NcButton v-else-if="!localQuestion.showIf && !readonly" variant="tertiary" @click="showConditions = true">
           {{ t('formvox', 'Add condition') }}
         </NcButton>
       </div>
@@ -65,10 +72,16 @@
         <span class="drag-handle" :class="{ disabled: readonly }">
           <DragIcon :size="20" />
         </span>
+        <MoveButtons
+          v-if="!readonly"
+          :can-move-up="canMoveUp"
+          :can-move-down="canMoveDown"
+          @move="$emit('reorder', $event)"
+        />
         <!-- TRANSLATORS: Noun: badge of a section heading in the editor; keep it short -->
         <span class="section-badge">{{ t('formvox', 'Section') }}</span>
         <div class="question-actions">
-          <NcButton v-if="!readonly" type="error" @click="$emit('delete')">
+          <NcButton v-if="!readonly" variant="error" @click="$emit('delete')">
             <template #icon>
               <CloseIcon :size="20" />
             </template>
@@ -94,8 +107,8 @@
         <div v-if="localQuestion.showIf && !showConditions" class="condition-section">
           <div class="condition-display">
             <span class="condition-label">{{ t('formvox', 'Condition active') }}</span>
-            <NcButton type="tertiary" @click="showConditions = true">{{ t('formvox', 'Edit') }}</NcButton>
-            <NcButton type="tertiary" @click="updateCondition(null)">{{ t('formvox', 'Remove') }}</NcButton>
+            <NcButton variant="tertiary" @click="showConditions = true">{{ t('formvox', 'Edit') }}</NcButton>
+            <NcButton variant="tertiary" @click="updateCondition(null)">{{ t('formvox', 'Remove') }}</NcButton>
           </div>
         </div>
         <ConditionEditor
@@ -108,7 +121,7 @@
         />
         <NcButton
           v-if="!localQuestion.showIf && !showConditions && !readonly"
-          type="tertiary"
+          variant="tertiary"
           class="add-condition-btn"
           @click="showConditions = true"
         >
@@ -123,6 +136,12 @@
       <span class="drag-handle" :class="{ disabled: readonly }">
         <DragIcon :size="20" />
       </span>
+      <MoveButtons
+        v-if="!readonly"
+        :can-move-up="canMoveUp"
+        :can-move-down="canMoveDown"
+        @move="$emit('reorder', $event)"
+      />
 
       <div class="question-number">{{ index + 1 }}</div>
 
@@ -199,7 +218,7 @@
         </NcActions>
 
         <NcButton
-          type="tertiary"
+          variant="tertiary"
           @click="collapsed = !collapsed"
         >
           <template #icon>
@@ -207,27 +226,41 @@
           </template>
         </NcButton>
 
-        <NcActions v-if="!readonly">
+        <NcActions v-if="!readonly" ref="menu">
           <NcActionButton @click="$emit('duplicate')">
             <template #icon>
-              <CopyIcon :size="20" />
+              <DuplicateIcon :size="20" />
             </template>
             <!-- TRANSLATORS: Verb: menu entry that copies a question -->
             {{ t('formvox', 'Duplicate') }}
           </NcActionButton>
           <NcActionButton @click="showConditions = true">
             <template #icon>
-              <BranchIcon :size="20" />
+              <ConditionsIcon :size="20" />
             </template>
             <!-- TRANSLATORS: Menu entry that opens the conditions for showing a question -->
             {{ t('formvox', 'Conditions') }}
+          </NcActionButton>
+          <NcActionButton v-if="canMoveUp" close-after-click @click="moveFromMenu('top')">
+            <template #icon>
+              <ArrowCollapseUpIcon :size="20" />
+            </template>
+            <!-- TRANSLATORS: Menu entry that moves a question to the top of the form, or of its page -->
+            {{ t('formvox', 'Move to top') }}
+          </NcActionButton>
+          <NcActionButton v-if="canMoveDown" close-after-click @click="moveFromMenu('bottom')">
+            <template #icon>
+              <ArrowCollapseDownIcon :size="20" />
+            </template>
+            <!-- TRANSLATORS: Menu entry that moves a question to the bottom of the form, or of its page -->
+            {{ t('formvox', 'Move to bottom') }}
           </NcActionButton>
           <NcActionButton
             v-if="localQuestion.sectionId"
             @click="removeFromSection"
           >
             <template #icon>
-              <CloseIcon :size="20" />
+              <RemoveFromSectionIcon :size="20" />
             </template>
             {{ t('formvox', 'Remove from section') }}
           </NcActionButton>
@@ -249,7 +282,7 @@
               @click="moveToPage(page.index)"
             >
               <template #icon>
-                <PagesIcon :size="20" />
+                <PageIcon :size="20" />
               </template>
               <!-- TRANSLATORS: Menu entry; {page} is the title of a page, or "Page 2" -->
               {{ t('formvox', 'Move to {page}', { page: pageName(page) }) }}
@@ -284,6 +317,7 @@
         <MarkdownEditor
           v-model="localQuestion.description"
           :disabled="readonly"
+          :label="t('formvox', 'Description (optional)')"
           :placeholder="t('formvox', 'Add a description or instructions')"
           @update:model-value="emitUpdate"
         />
@@ -297,6 +331,7 @@
           item-key="id"
           handle=".option-handle"
           :disabled="readonly"
+          :set-data="noDragText"
           @end="emitUpdate"
         >
           <template #item="{ element: option, index: optIndex }">
@@ -330,7 +365,7 @@
               />
               <NcButton
                 v-if="!readonly"
-                type="tertiary"
+                variant="tertiary"
                 @click="removeOption(optIndex)"
               >
                 <template #icon>
@@ -560,7 +595,7 @@
               :disabled="readonly"
               @update:model-value="emitUpdate"
             />
-            <NcButton v-if="!readonly" type="tertiary" @click="removeRow(rowIndex)">
+            <NcButton v-if="!readonly" variant="tertiary" @click="removeRow(rowIndex)">
               <template #icon>
                 <CloseIcon :size="20" />
               </template>
@@ -585,7 +620,7 @@
               :disabled="readonly"
               @update:model-value="emitUpdate"
             />
-            <NcButton v-if="!readonly" type="tertiary" @click="removeColumn(colIndex)">
+            <NcButton v-if="!readonly" variant="tertiary" @click="removeColumn(colIndex)">
               <template #icon>
                 <CloseIcon :size="20" />
               </template>
@@ -624,7 +659,7 @@
               <option value="date">{{ t('formvox', 'Date') }}</option>
               <option value="dropdown">{{ t('formvox', 'Dropdown') }}</option>
             </select>
-            <NcButton v-if="!readonly" type="tertiary" @click="removeTableColumn(colIndex)">
+            <NcButton v-if="!readonly" variant="tertiary" @click="removeTableColumn(colIndex)">
               <template #icon>
                 <CloseIcon :size="20" />
               </template>
@@ -729,7 +764,7 @@
       <div v-if="localQuestion.showIf" class="condition-indicator">
         <BranchIcon :size="16" />
         {{ t('formvox', 'This question has conditions') }}
-        <NcButton type="tertiary" @click="showConditions = true">
+        <NcButton variant="tertiary" @click="showConditions = true">
           {{ t('formvox', 'Edit') }}
         </NcButton>
       </div>
@@ -762,19 +797,26 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { t } from '@/utils/l10n';
 import { renameOldScaleFields } from '@/utils/scale';
+import { noDragText } from '@/utils/dragText';
 import draggable from 'vuedraggable';
 import ConditionEditor from './ConditionEditor.vue';
 import MarkdownEditor from './MarkdownEditor.vue';
 import NumberField from './NumberField.vue';
 import DragIcon from './icons/DragIcon.vue';
 import ChevronIcon from './icons/ChevronIcon.vue';
-import CopyIcon from './icons/CopyIcon.vue';
 import BranchIcon from './icons/BranchIcon.vue';
-import DeleteIcon from './icons/DeleteIcon.vue';
 import CloseIcon from './icons/CloseIcon.vue';
 import PlusIcon from './icons/PlusIcon.vue';
-import PagesIcon from './icons/PagesIcon.vue';
+// The menu takes Material icons only: NcActionButton gives them, and only them, the width that lines its entries up.
+import DuplicateIcon from 'vue-material-design-icons/ContentCopy.vue';
+import ConditionsIcon from 'vue-material-design-icons/SourceBranch.vue';
+import RemoveFromSectionIcon from 'vue-material-design-icons/Close.vue';
 import SectionIcon from 'vue-material-design-icons/CardText.vue';
+import PageIcon from 'vue-material-design-icons/ViewGridOutline.vue';
+import DeleteIcon from 'vue-material-design-icons/TrashCanOutline.vue';
+import ArrowCollapseUpIcon from 'vue-material-design-icons/ArrowCollapseUp.vue';
+import ArrowCollapseDownIcon from 'vue-material-design-icons/ArrowCollapseDown.vue';
+import MoveButtons from './MoveButtons.vue';
 
 export default {
   name: 'QuestionEditor',
@@ -793,12 +835,18 @@ export default {
     MarkdownEditor,
     DragIcon,
     ChevronIcon,
-    CopyIcon,
     BranchIcon,
-    DeleteIcon,
     CloseIcon,
     PlusIcon,
-    PagesIcon,
+    DuplicateIcon,
+    ConditionsIcon,
+    RemoveFromSectionIcon,
+    SectionIcon,
+    PageIcon,
+    DeleteIcon,
+    ArrowCollapseUpIcon,
+    ArrowCollapseDownIcon,
+    MoveButtons,
   },
   props: {
     question: {
@@ -829,8 +877,17 @@ export default {
       type: Array,
       default: () => [],
     },
+    // Where this item can go in the list the editor shows; top and bottom go the same way.
+    canMoveUp: {
+      type: Boolean,
+      default: false,
+    },
+    canMoveDown: {
+      type: Boolean,
+      default: false,
+    },
   },
-  emits: ['update', 'delete', 'duplicate', 'move', 'move-to-section'],
+  emits: ['update', 'delete', 'duplicate', 'move', 'move-to-section', 'reorder'],
   setup(props, { emit }) {
     const collapsed = ref(false);
     const showConditions = ref(false);
@@ -1088,6 +1145,14 @@ export default {
       emit('move', targetPageIndex);
     };
 
+    const menu = ref(null);
+    const moveFromMenu = async (direction) => {
+      emit('reorder', direction);
+      await nextTick();
+      // The closed menu gives no focus back and the card moved away: go with it, to its menu button.
+      menu.value?.$el?.querySelector?.('button')?.focus?.();
+    };
+
     const emitUpdate = () => {
       // Deep copy to preserve nested objects like validation
       emit('update', JSON.parse(JSON.stringify(localQuestion)));
@@ -1130,11 +1195,6 @@ export default {
 
     const updateDescriptorAlign = (align) => {
       localQuestion.descriptorAlign = align;
-      emitUpdate();
-    };
-
-    const onToggleRespondentEmail = (val) => {
-      localQuestion.useAsRespondentEmail = !!val;
       emitUpdate();
     };
 
@@ -1424,13 +1484,11 @@ export default {
       availableSections,
       assignToSection,
       removeFromSection,
-      SectionIcon,
       emitUpdate,
       updateOptionCapacity,
       updateOptionScore,
       updateQuestionNumber,
       updateDescriptorAlign,
-      onToggleRespondentEmail,
       onTypeChange,
       onFileTypePresetChange,
       onCustomTypesChange,
@@ -1451,6 +1509,9 @@ export default {
       updateDateMax,
       updateCondition,
       moveToPage,
+      menu,
+      moveFromMenu,
+      noDragText,
       t,
       sectionName,
       pageName,
@@ -1521,9 +1582,11 @@ export default {
 
 .question-header {
   display: flex;
+  // On a phone the type and the actions go to a second line instead of out of the card.
+  flex-wrap: wrap;
   align-items: center;
   padding: 12px 16px;
-  gap: 12px;
+  gap: 8px 12px;
   border-bottom: 1px solid var(--color-border);
 
   .drag-handle {
@@ -1542,6 +1605,7 @@ export default {
   }
 
   .question-number {
+    flex-shrink: 0;
     width: 24px;
     height: 24px;
     display: flex;
@@ -1706,6 +1770,13 @@ export default {
     :deep(.button-vue) {
       flex-shrink: 0;
     }
+  }
+}
+
+@media (max-width: 480px) {
+  // Takes the room beside the move buttons, so the header stays two lines on a phone.
+  .question-header .type-select {
+    flex: 1 1 140px;
   }
 }
 

@@ -63,7 +63,7 @@ class AnswerValidator {
 		}
 
 		foreach ($questions as $questionId => $question) {
-			if (!($question['required'] ?? false) || isset($hidden[(string)$questionId])) {
+			if (!RespondentEmailField::isRequired($form, $question) || isset($hidden[(string)$questionId])) {
 				continue;
 			}
 			$answer = $answers[$questionId] ?? null;
@@ -77,6 +77,23 @@ class AnswerValidator {
 			}
 		}
 
+		return $answers;
+	}
+
+	/**
+	 * The answers named for retired questions; only a changed one is checked, so an integration may send back what it read.
+	 *
+	 * @param array $stored the response's answers as stored; an empty answer stays to clear one
+	 * @throws InvalidAnswerException
+	 */
+	public function retiredAnswers(array $form, array $answers, array $stored = []): array {
+		$questions = array_intersect_key($this->answerableQuestions($form), $this->logic->retired($form));
+		$answers = array_intersect_key($answers, $questions);
+		foreach ($answers as $questionId => $answer) {
+			if (!$this->isEmpty($answer) && !(array_key_exists($questionId, $stored) && $stored[$questionId] === $answer)) {
+				$answers[$questionId] = $this->normalize($questions[$questionId], $answer, null);
+			}
+		}
 		return $answers;
 	}
 
