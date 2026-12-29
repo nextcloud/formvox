@@ -27,6 +27,7 @@ class FormLockManager {
 		private FormWriteGuard $writeGuard,
 		private DecodedForms $decoded,
 		private FormLock $lock,
+		private SilentFiles $silentFiles,
 		private float $waitSeconds = self::WAIT_SECONDS,
 		private ?SecretOverlay $secrets = null,
 	) {
@@ -47,10 +48,11 @@ class FormLockManager {
 	 * @param bool $version true for a change to the form itself, kept as a version; responses leave none (PO 5)
 	 * @param bool $stamp false for housekeeping that leaves the form as it was: its modified_at and the file's time stay
 	 * @param bool $counted true for a write within what the file holds already, which a full quota may not refuse
+	 * @param bool $silent true for housekeeping nobody did: written to the storage itself, so Nextcloud tells no one
 	 * @return mixed whatever $mutator returns (usually null)
 	 * @throws FormLockedException the form stayed busy until the deadline
 	 */
-	public function mutateFormFileWithLock(File $file, callable $mutator, bool $version = false, bool $stamp = true, bool $counted = false) {
+	public function mutateFormFileWithLock(File $file, callable $mutator, bool $version = false, bool $stamp = true, bool $counted = false, bool $silent = false) {
 		$deadline = microtime(true) + $this->waitSeconds;
 		$fileId = (int)$file->getId();
 		$token = $this->lock->acquire($fileId, $deadline);
@@ -83,9 +85,6 @@ class FormLockManager {
 				[$form, $revokeSecrets, $addSecrets] = $this->secrets->split($stored, $form, $secretsBefore);
 			}
 
-			// Through the node API: storage wrappers that refuse a write by returning false (the group-folder mask, the
-			// ACL wrapper, some object stores) make putContent() throw, where a raw storage write looked like success
-			// and lost the response (#90, #97, #101).
 			$payload = json_encode($form, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 			$expectedBytes = strlen($payload);
 			// A holder that stalled past the lock's time may have a successor by now: then this copy is stale.
@@ -97,7 +96,7 @@ class FormLockManager {
 			}
 			// Housekeeping keeps the file's time too: a save right after keeps its version, which Nextcloud names after it.
 			$mtime = $stamp ? null : $file->getMTime();
-			$this->writeWaiting($file, $storage, $internalPath, $payload, $content, $version, $deadline, $counted, $mtime);
+			$this->writeWaiting($file, $storage, $internalPath, $payload, $content, $version, $deadline, $counted, $mtime, $silent);
 
 			// A backend that reports a positive but short write would slip past putContent(): compare the stored size
 			// (#97). The encryption wrapper reports the plain-text size, which is what is compared; false means unknown.
@@ -128,13 +127,16 @@ class FormLockManager {
 	 * @param int|null $mtime the file's time to put back after the write, within the same window the quota allows
 	 * @throws FormLockedException
 	 */
-	private function writeWaiting(File $file, $storage, string $internalPath, #[\SensitiveParameter] string $payload, #[\SensitiveParameter] string $previous, bool $version, float $deadline, bool $counted, ?int $mtime): void {
-		$write = function () use ($file, $payload, $mtime): void {
-			$file->putContent($payload);
-			if ($mtime !== null) {
-				$file->touch($mtime);
-			}
-		};
+	private function writeWaiting(File $file, $storage, string $internalPath, #[\SensitiveParameter] string $payload, #[\SensitiveParameter] string $previous, bool $version, float $deadline, bool $counted, ?int $mtime, bool $silent): void {
+		// Either way a write the storage refuses by returning false throws: it never passes for written.
+		$write = $silent
+			? fn () => $this->silentFiles->write($file, $payload, $mtime)
+			: function () use ($file, $payload, $mtime): void {
+				$file->putContent($payload);
+				if ($mtime !== null) {
+					$file->touch($mtime);
+				}
+			};
 		for ($attempt = 0; ; $attempt++) {
 			try {
 				$this->writeGuard->write($storage, $internalPath, $payload, fn () => $this->ownWrites->during($write, $version), $previous, $counted);

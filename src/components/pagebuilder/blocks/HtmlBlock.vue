@@ -1,6 +1,6 @@
 <template>
   <div class="block-html" :class="alignmentClass">
-    <div v-if="block.settings.content" v-html="sanitizedHtml"></div>
+    <div v-if="block.settings.content" class="fv-markdown fv-markdown--html" v-html="sanitizedHtml"></div>
     <p v-else-if="editMode" class="placeholder">{{ t('formvox', 'Enter HTML in settings') }}</p>
   </div>
 </template>
@@ -9,19 +9,21 @@
 import { computed } from 'vue';
 import { t } from '@/utils/l10n';
 import { sanitizeBlockHtml } from '@/utils/blockHtml';
+import '@/styles/markdown.scss';
 
 export default {
   name: 'HtmlBlock',
   props: {
     block: { type: Object, required: true },
     editMode: { type: Boolean, default: false },
+    globalStyles: { type: Object, default: () => ({}) },
   },
   setup(props) {
     const alignmentClass = computed(() => `align-${props.block.alignment || 'left'}`);
 
     const sanitizedHtml = computed(() => {
       if (!props.block.settings.content) return '';
-      return sanitizeBlockHtml(props.block.settings.content);
+      return sanitizeBlockHtml(props.block.settings.content, { colours: !props.globalStyles.plain });
     });
 
     return { alignmentClass, sanitizedHtml, t };

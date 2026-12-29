@@ -93,6 +93,16 @@ namespace {
 		}
 	}
 
+	// OCP\Util::connectHook() delegates here; Application::boot() connects the trash hook.
+	if (!class_exists('OC_Hook')) {
+		/** Stub of the internal legacy hook registry. */
+		class OC_Hook {
+			public static function connect($signalClass, $signalName, $slotClass, $slotName): bool {
+				return true;
+			}
+		}
+	}
+
 	if (!class_exists('OC')) {
 		/**
 		 * Stub of the internal OC bootstrap holder. OCP\Server::get() reads

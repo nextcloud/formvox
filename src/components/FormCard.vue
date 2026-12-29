@@ -1,14 +1,12 @@
 <template>
-	<div
-		class="form-card"
-		:style="{ '--card-color': cardColor }"
-		@click="$emit('click')"
-	>
+	<div class="form-card" :style="{ '--card-color': cardColor }">
 		<div class="form-card__header">
 			<span v-if="formType" class="form-card__badge">{{ formType }}</span>
 		</div>
 		<div class="form-card__body">
-			<h3 class="form-card__title">{{ form.title }}</h3>
+			<h3 class="form-card__title">
+				<a class="form-card__link" :href="href">{{ form.title || t('formvox', 'Untitled form') }}</a>
+			</h3>
 			<p v-if="form.description" class="form-card__description">
 				{{ truncate(form.description, 60) }}
 			</p>
@@ -24,7 +22,7 @@
 		</div>
 		<div v-if="form.canDelete !== false" class="form-card__actions">
 			<NcActions>
-				<NcActionButton @click.stop="$emit('delete')">
+				<NcActionButton @click="$emit('delete')">
 					<template #icon>
 						<DeleteIcon :size="20" />
 					</template>
@@ -78,8 +76,12 @@ export default {
 			type: Object,
 			required: true,
 		},
+		href: {
+			type: String,
+			required: true,
+		},
 	},
-	emits: ['click', 'delete'],
+	emits: ['delete'],
 	setup(props) {
 		const cardColor = computed(() => {
 			const template = props.form.template || 'default'
@@ -130,6 +132,12 @@ export default {
 		transform: translateY(-2px);
 	}
 
+	// The ring goes round the card, because the link it marks covers the whole card.
+	&:has(.form-card__link:focus-visible) {
+		outline: 2px solid var(--color-main-text);
+		outline-offset: 2px;
+	}
+
 	&__header {
 		height: 60px;
 		background: var(--card-color);
@@ -167,6 +175,27 @@ export default {
 		-webkit-box-orient: vertical;
 	}
 
+	// Clear of Delete, which shows over the top right of the body.
+	&:has(&__actions) &__title {
+		margin-right: calc(var(--default-clickable-area, 34px) - 4px);
+	}
+
+	&__link {
+		color: inherit;
+		text-decoration: none;
+
+		// Stretched over the card, so a click anywhere on it opens the form.
+		&::after {
+			content: '';
+			position: absolute;
+			inset: 0;
+		}
+
+		&:focus-visible {
+			outline: none;
+		}
+	}
+
 	&__description {
 		margin: 0 0 12px;
 		font-size: 13px;
@@ -200,13 +229,17 @@ export default {
 
 	&__actions {
 		position: absolute;
+		// Above the link that covers the card.
+		z-index: 1;
 		top: 68px;
 		right: 8px;
 		opacity: 0;
 		transition: opacity 0.2s ease-in-out;
 	}
 
-	&:hover &__actions {
+	// Shown to the keyboard too, else Delete takes the focus unseen.
+	&:hover &__actions,
+	&:has(:focus-visible) &__actions {
 		opacity: 1;
 	}
 

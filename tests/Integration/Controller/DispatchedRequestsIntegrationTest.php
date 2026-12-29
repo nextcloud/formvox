@@ -13,6 +13,7 @@ use OCA\FormVox\Controller\ResponseController;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\ResponseService;
 use OCA\FormVox\Tests\Integration\IntegrationTestCase;
+use OCA\FormVox\Versions\IFormVersionCleaner;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\Response;
 use OCP\IConfig;
@@ -59,6 +60,8 @@ class DispatchedRequestsIntegrationTest extends IntegrationTestCase {
 				Server::get(CsrfTokenManager::class),
 			);
 			$container->registerService(IRequest::class, fn () => $request);
+			// What the app registers through its registration context: Nextcloud 32 gives a new container none of it.
+			$container->registerService(IFormVersionCleaner::class, fn () => $own->get(IFormVersionCleaner::class));
 			$result = $container->get(Dispatcher::class)->dispatch($container->get($controller), $method);
 		} finally {
 			$server->registerAppContainer(Application::APP_ID, $own);

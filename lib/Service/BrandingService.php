@@ -14,9 +14,8 @@ use OCP\IL10N;
 use OCP\IURLGenerator;
 
 class BrandingService {
+	// No colours, so an instance that never configured branding follows its Nextcloud theme.
 	private const DEFAULT_GLOBAL_STYLES = [
-		'primaryColor' => '#0082c9',
-		'backgroundColor' => '#ffffff',
 		'fontFamily' => 'default',
 	];
 

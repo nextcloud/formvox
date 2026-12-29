@@ -12,11 +12,17 @@ use OCA\FormVox\L10n\Translatable;
 use OCA\FormVox\Security\FormNotFoundException;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Security\FormSecrets;
+use OCA\FormVox\Service\AccountAddress;
+use OCA\FormVox\Service\BrandingPalette;
 use OCA\FormVox\Service\BrandingService;
 use OCA\FormVox\Service\ChallengeService;
+use OCA\FormVox\Service\ConfirmationMail;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\FormLockedException;
+use OCA\FormVox\Service\FormLogic;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\FormSchemaValidator;
+use OCA\FormVox\Service\RespondentEmailField;
 use OCA\FormVox\Service\ResponseRefusedException;
 use OCA\FormVox\Service\ResponseRules;
 use OCA\FormVox\Service\ResponseService;
@@ -44,8 +50,10 @@ use OCP\IURLGenerator;
 use OCP\IUser;
 use OCP\IUserSession;
 use OCP\Lock\LockedException;
+use OCP\Mail\IMailer;
 use OCP\Security\Bruteforce\IThrottler;
 use OCP\Security\Bruteforce\MaxDelayReached;
+use OCP\Security\RateLimiting\ILimiter;
 use OCP\Util;
 
 class PublicController extends Controller {
@@ -56,11 +64,18 @@ class PublicController extends Controller {
 	private const PASSWORD_GIVEN = 'given';
 	private const PASSWORD_MISSING = 'missing';
 	private const PASSWORD_WRONG = 'wrong';
+	/** The page's proof of the link password; a frame on another site gets no cookie (#178). */
+	private const PASSWORD_HEADER = 'X-FormVox-Password-Token';
 	/** Passes that spare the challenge (ChallengeService::issuePass): a retry after "busy", more files for one response. */
 	private const RETRY_PASS = 'retry';
 	private const RETRY_PASS_SECONDS = 120;
 	private const UPLOAD_PASS = 'upload';
 	private const UPLOAD_PASS_SECONDS = 7200;
+	/** Submits per network an hour (AnonRateLimit); the same per account where a signed-in respondent's confirmation goes to a typed address. */
+	private const SUBMIT_LIMIT = 25000;
+	private const SUBMIT_PERIOD = 3600;
+	/** Its own count, apart from any per-account limit an admin sets on the route (ratelimit_overwrite). */
+	private const TYPED_ADDRESS_LIMIT = self::class . '::submitToTypedAddress';
 
 	public function __construct(
 		IRequest $request,
@@ -82,6 +97,9 @@ class PublicController extends Controller {
 		private IDateTimeFormatter $dateTimeFormatter,
 		private IDateTimeZone $timeZone,
 		private IJobList $jobList,
+		private IMailer $mailer,
+		private ILimiter $limiter,
+		private ExternalImagesPolicy $externalImagesPolicy,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -194,42 +212,54 @@ class PublicController extends Controller {
 			throw RequestException::forbidden($notAllowed);
 		}
 
-		if (in_array($this->checkPassword($form, $fileId), [self::PASSWORD_MISSING, self::PASSWORD_WRONG], true)) {
+		[$password] = $this->checkPassword($form, $fileId);
+		if (in_array($password, [self::PASSWORD_MISSING, self::PASSWORD_WRONG], true)) {
 			throw RequestException::passwordRequired();
 		}
 	}
 
 	private function isRestricted(array $form): bool {
-		return !empty($form['settings']['allowed_users'] ?? []) || !empty($form['settings']['allowed_groups'] ?? []);
+		return FormLogic::isRestricted($form);
 	}
 
 	/**
-	 * The link password: the cookie from an earlier visit, or the password itself (#82). Every wrong one counts
+	 * The link password: proof from an earlier visit, or the password itself (#82). Every wrong one counts
 	 * towards Nextcloud's brute-force protection, on every entry point (qual#10, secu#17); after too many it
 	 * answers 429.
 	 *
-	 * @return string one of the PASSWORD_ constants
+	 * @return array{string, ?string} one of the PASSWORD_ constants, and the proof that counted when remembered
 	 * @throws MaxDelayReached
 	 */
-	private function checkPassword(array $form, int $fileId): string {
+	private function checkPassword(array $form, int $fileId): array {
 		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
 		if (empty($settings['share_password_hash'])) {
-			return self::PASSWORD_NOT_ASKED;
+			return [self::PASSWORD_NOT_ASKED, null];
 		}
-		if ($this->challengeService->verifyPasswordToken($this->request->getCookie("formvox_pw_{$fileId}"), $fileId, $settings)) {
-			return self::PASSWORD_REMEMBERED;
+		$proof = $this->rememberedPassword($fileId, $settings);
+		if ($proof !== null) {
+			return [self::PASSWORD_REMEMBERED, $proof];
 		}
 		$provided = (string)$this->request->getParam('password', '');
 		if ($provided === '') {
-			return self::PASSWORD_MISSING;
+			return [self::PASSWORD_MISSING, null];
 		}
 		$ip = $this->request->getRemoteAddress();
 		$this->throttler->sleepDelayOrThrowOnMax($ip, self::PASSWORD_ACTION);
 		if (!$this->passwordMatches($provided, $form)) {
 			$this->throttler->registerAttempt(self::PASSWORD_ACTION, $ip, ['fileId' => $fileId]);
-			return self::PASSWORD_WRONG;
+			return [self::PASSWORD_WRONG, null];
 		}
-		return self::PASSWORD_GIVEN;
+		return [self::PASSWORD_GIVEN, null];
+	}
+
+	/** The header, else the cookie: a page from before a new password may send a stale header next to a fresh cookie. */
+	private function rememberedPassword(int $fileId, array $settings): ?string {
+		foreach ([$this->request->getHeader(self::PASSWORD_HEADER), $this->request->getCookie("formvox_pw_{$fileId}")] as $proof) {
+			if (is_string($proof) && $proof !== '' && $this->challengeService->verifyPasswordToken($proof, $fileId, $settings)) {
+				return $proof;
+			}
+		}
+		return null;
 	}
 
 	/**
@@ -249,7 +279,7 @@ class PublicController extends Controller {
 	 * A form that does not collect anonymously knows who answered, so it always needs a signed-in respondent.
 	 */
 	private function requiresLogin(array $form): bool {
-		return ($form['settings']['require_login'] ?? false) || !$this->isAnonymous($form);
+		return FormLogic::requiresLogin($form);
 	}
 
 	private function passwordMatches(string $password, array $form): bool {
@@ -295,15 +325,15 @@ class PublicController extends Controller {
 			return $this->showUnauthorized($form['title'] ?? $this->l->t('Form'));
 		}
 
-		$password = $this->checkPassword($form, $fileId);
+		[$password, $proof] = $this->checkPassword($form, $fileId);
 		// TRANSLATORS: Page title of the password prompt for a form without a title
 		$title = $form['title'] ?? $this->l->t('Protected form');
 		if ($password === self::PASSWORD_WRONG || ($password === self::PASSWORD_MISSING && $fromPasswordForm)) {
 			// TRANSLATORS: Error on the password prompt of a protected form
-			return $this->showPasswordForm($fileId, $token, $title, $this->l->t('Incorrect password'));
+			return $this->showPasswordForm($fileId, $token, $form, $title, $this->l->t('Incorrect password'));
 		}
 		if ($password === self::PASSWORD_MISSING) {
-			return $this->showPasswordForm($fileId, $token, $title);
+			return $this->showPasswordForm($fileId, $token, $form, $title);
 		}
 
 		$branding = $this->getEffectiveBranding($form);
@@ -312,9 +342,25 @@ class PublicController extends Controller {
 		$this->initialState->provideInitialState('token', $token);
 		$this->initialState->provideInitialState('form', $public);
 		$this->initialState->provideInitialState('branding', $branding);
-		if ($user !== null && !empty($form['settings']['sendConfirmationEmail'])) {
-			// A signed-in respondent is written to at their account's address: the page says so.
-			$this->initialState->provideInitialState('respondent', ['email' => (string)($user->getEMailAddress() ?? '')]);
+		$settings = is_array($form['settings'] ?? null) ? $form['settings'] : [];
+		$passwordToken = $password === self::PASSWORD_GIVEN ? $this->challengeService->issuePasswordToken($fileId, $settings) : $proof;
+		if ($passwordToken !== null) {
+			// Submit and upload send it back as a header, which a frame on another site can do (#178).
+			$this->initialState->provideInitialState('passwordToken', $passwordToken);
+		}
+		if ($user !== null) {
+			// A draft belongs to whoever fills it in, so the next person in a shared browser never gets it.
+			$this->initialState->provideInitialState('draftOwner', $this->challengeService->draftOwner($user->getUID()));
+		}
+		if ($user !== null && FormLogic::confirmsToAccount($form)) {
+			// Only where the form records who answered: an anonymous form asks everyone and never uses the account.
+			$address = AccountAddress::of($user, $this->mailer);
+			$respondent = ['hasEmail' => $address !== ''];
+			if ($address !== '' && RespondentEmailField::prefilledQuestionId($form) !== null) {
+				// Only to this respondent, for the form's own e-mail question to start from.
+				$respondent['email'] = $address;
+			}
+			$this->initialState->provideInitialState('respondent', $respondent);
 		}
 
 		Util::addScript(Application::APP_ID, 'formvox-public');
@@ -322,9 +368,10 @@ class PublicController extends Controller {
 
 		$response = new TemplateResponse(Application::APP_ID, 'public/respond', ['appId' => Application::APP_ID], 'public');
 		$this->allowBlobWorker($response);
-		if ($password === self::PASSWORD_GIVEN) {
-			// So submit and upload can tell the password was given without asking again (#82).
-			$this->setPasswordCookie($response, $fileId, $form);
+		$this->externalImagesPolicy->applyTo($response);
+		if ($password === self::PASSWORD_GIVEN && $passwordToken !== null) {
+			// So the link opens again without the password (#82).
+			$this->setPasswordCookie($response, $fileId, $passwordToken);
 		}
 		return $response;
 	}
@@ -376,7 +423,7 @@ class PublicController extends Controller {
 	 */
 	#[PublicPage]
 	#[NoCSRFRequired]
-	#[AnonRateLimit(limit: 25000, period: 3600)]
+	#[AnonRateLimit(limit: self::SUBMIT_LIMIT, period: self::SUBMIT_PERIOD)]
 	#[BruteForceProtection(action: 'formvox_submit')]
 	public function submit(int $fileId, string $token, array $answers, ?array $altcha = null, ?string $submissionId = null, ?string $retryToken = null, ?string $timezone = null): DataResponse {
 		// The browser's id for this fill: a retry of a stored submission is answered as stored, not stored twice.
@@ -444,17 +491,30 @@ class PublicController extends Controller {
 		$this->admit($form, $fileId, Translatable::t('You do not have permission to submit this form'));
 
 		$user = $this->userSession->getUser();
+		$confirms = !empty($form['settings']['sendConfirmationEmail']);
+		$address = $user !== null && $confirms ? AccountAddress::of($user, $this->mailer) : '';
+		// Settled now, so the count below and the mail sent later agree whatever happens to the account meanwhile.
+		$target = $user !== null && $confirms ? ConfirmationMail::target($form, $answers, $address) : null;
+		if ($user !== null && $target === ConfirmationMail::TO_TYPED && $this->typesAnAddress($form, $answers)) {
+			// No anti-spam proof is asked of a signed-in respondent: mail to a typed address is counted per account instead.
+			$this->limiter->registerUserRequest(self::TYPED_ADDRESS_LIMIT, self::SUBMIT_LIMIT, self::SUBMIT_PERIOD, $user);
+		}
 		if (!$this->isAnonymous($form)) {
 			// Not anonymous means signed in (admit), so the response carries who answered.
-			$response = $this->responseService->submitAuthenticated($fileId, $form, $answers, $user->getUID(), $user->getDisplayName(), $submissionId, $timezone);
+			$response = $this->responseService->submitAuthenticated($fileId, $form, $answers, $user->getUID(), $user->getDisplayName(), $submissionId, $timezone, $target);
 		} else {
-			// Signed in only where the form limits who may answer; then counted per account, still without a name.
-			$restricted = !empty($form['settings']['allowed_users'] ?? []) || !empty($form['settings']['allowed_groups'] ?? []);
-			$account = ($restricted || ($form['settings']['require_login'] ?? false)) ? $user : null;
-			$response = $this->responseService->submitAnonymousWithForm($fileId, $form, $answers, $this->request, $account?->getUID(), $submissionId, $timezone, $user?->getUID());
+			// Counted per account only where everyone signs in, still without a name; without login nothing counts (#176).
+			$account = FormLogic::countsPerAccount($form) ? $user : null;
+			$response = $this->responseService->submitAnonymousWithForm($fileId, $form, $answers, $this->request, $account?->getUID(), $submissionId, $timezone, $target);
 		}
 
 		return $this->created($response);
+	}
+
+	/** An address typed where the confirmation reads it (ConfirmationMail), for one settled on a typed address to go there. */
+	private function typesAnAddress(array $form, array $answers): bool {
+		$id = RespondentEmailField::addressQuestionId($form);
+		return !empty($form['settings']['sendConfirmationEmail']) && $id !== null && RespondentEmailField::isAnswer($answers[$id] ?? null);
 	}
 
 	private function created(array $response): DataResponse {
@@ -525,8 +585,7 @@ class PublicController extends Controller {
 		return $this->formPage($fileId, $token, 'formvox.public.showForm', true);
 	}
 
-	private function setPasswordCookie(\OCP\AppFramework\Http\Response $response, int $fileId, array $form): void {
-		$token = $this->challengeService->issuePasswordToken($fileId, is_array($form['settings'] ?? null) ? $form['settings'] : []);
+	private function setPasswordCookie(\OCP\AppFramework\Http\Response $response, int $fileId, string $token): void {
 		$response->addCookie(
 			"formvox_pw_{$fileId}",
 			$token,
@@ -538,8 +597,9 @@ class PublicController extends Controller {
 	/**
 	 * Show password form for protected forms
 	 */
-	private function showPasswordForm(int $fileId, string $token, string $title, ?string $error = null): TemplateResponse {
+	private function showPasswordForm(int $fileId, string $token, array $form, string $title, ?string $error = null): TemplateResponse {
 		Util::addStyle(Application::APP_ID, 'public');
+		$styles = $this->getEffectiveBranding($form)['globalStyles'] ?? null;
 		return new TemplateResponse(
 			Application::APP_ID,
 			'public/password',
@@ -549,6 +609,8 @@ class PublicController extends Controller {
 				'token' => $token,
 				'title' => $title,
 				'error' => $error,
+				// Only the colours: the rest of the branding is part of what the password guards.
+				'brandingTokens' => BrandingPalette::tokens(is_array($styles) ? $styles : []),
 			],
 			'public'
 		);

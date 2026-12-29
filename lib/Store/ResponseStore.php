@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace OCA\FormVox\Store;
 
 use OCA\FormVox\Service\IndexService;
+use OCA\FormVox\Service\RespondentEmailField;
 use OCA\FormVox\Service\ResponseOutbox;
 use OCA\FormVox\Service\ResponseRules;
 use OCA\FormVox\Service\SubmissionIds;
@@ -30,6 +31,12 @@ class ResponseStore {
 	public const SUBMISSION = 's';
 	public const PERSON = 'p';
 	public const UPLOAD = 'u';
+	/** An account answered an anonymous form that counts per account: kept apart, with no response and no time (#176). */
+	public const PARTICIPANT = 'a';
+	/** How an anonymous response's person key began before #176; it still counts for the account it was made from. */
+	private const LEGACY_ANONYMOUS = 'f:';
+	/** The rid of a participant: no response; not '', which Oracle keeps as NULL and the column may not be. */
+	private const NO_RESPONSE = '-';
 
 	/** Starts a page cursor: no response id does. */
 	private const CURSOR = '~';
@@ -53,20 +60,21 @@ class ResponseStore {
 	 *
 	 * @param array|null $outbox what it sets off (ResponseOutbox::add), null for nothing
 	 * @param string|null $submissionId the fill as recognised: one stored under it before is returned instead
+	 * @param string|null $participant the account's key on a form that counts per account: recorded apart from the response
 	 * @return array{0: array, 1: bool} the stored response, and whether it is new
 	 * @throws \OCA\FormVox\Service\ResponseRefusedException|\OCA\FormVox\Service\InvalidAnswerException
 	 */
-	public function add(StoredForm $stored, array $form, array $response, ?array $outbox, ?string $submissionId, bool $applyRules = true): array {
+	public function add(StoredForm $stored, array $form, array $response, ?array $outbox, ?string $submissionId, bool $applyRules = true, ?string $participant = null): array {
 		$rid = (string)$response['id'];
 		try {
-			return $this->transaction(fn (): array => $this->insert($stored, $form, $response, $outbox, $submissionId, $applyRules, $rid));
+			return $this->transaction(fn (): array => $this->insert($stored, $form, $response, $outbox, $submissionId, $applyRules, $rid, $participant));
 		} catch (StoredBefore $seen) {
 			return [$seen->response, false];
 		}
 	}
 
 	/** @return array{0: array, 1: bool} */
-	private function insert(StoredForm $stored, array $form, array $response, ?array $outbox, ?string $submissionId, bool $applyRules, string $rid): array {
+	private function insert(StoredForm $stored, array $form, array $response, ?array $outbox, ?string $submissionId, bool $applyRules, string $rid, ?string $participant): array {
 		$count = $this->lockForm($stored->id, 1);
 		if ($submissionId !== null) {
 			$seen = $this->byKey($stored->id, self::SUBMISSION, $submissionId);
@@ -75,12 +83,16 @@ class ResponseStore {
 			}
 		}
 		if ($applyRules) {
-			$form['_index'] = $this->index($stored->id, $form, $count - 1, $response['respondent'] ?? null);
-			$this->rules->assertNew($form, $response);
+			$form['_index'] = $this->index($stored->id, $form, $count - 1, $response['respondent'] ?? null, $participant);
+			$this->rules->assertNew($form, $response, $participant);
 		}
 		$this->insertResponse($stored->id, $response);
 		if ($submissionId !== null) {
 			$this->addKey($stored->id, self::SUBMISSION, $submissionId, $rid);
+		}
+		if ($participant !== null) {
+			// Also where several answers are allowed, so a form that stops allowing them knows who answered.
+			$this->addParticipant($stored->id, $participant);
 		}
 		$this->addResponseKeys($stored->id, $response);
 		$this->count($stored->id, $this->index->answerCounts($form, $response), 1);
@@ -95,16 +107,17 @@ class ResponseStore {
 	 *
 	 * @param callable(array): array $change gets the stored response, returns the new one
 	 * @param callable(array): ?array $outbox what the change sets off
+	 * @param array $sent the answers as the caller sent them, before they were checked (ResponseRules::assertChange)
 	 * @return array{0: array, 1: array} the response before and after
 	 * @throws NotFoundException|\OCA\FormVox\Service\ResponseRefusedException|\OCA\FormVox\Service\InvalidAnswerException
 	 */
-	public function change(StoredForm $stored, array $form, string $responseId, callable $change, callable $outbox): array {
-		return $this->transaction(function () use ($stored, $form, $responseId, $change, $outbox): array {
+	public function change(StoredForm $stored, array $form, string $responseId, callable $change, callable $outbox, array $sent = []): array {
+		return $this->transaction(function () use ($stored, $form, $responseId, $change, $outbox, $sent): array {
 			$count = $this->lockForm($stored->id, 0);
 			$old = $this->get($stored->id, $responseId) ?? throw new NotFoundException('Response not found');
 			$new = $change($old);
 			$form['_index'] = $this->index($stored->id, $form, $count);
-			$this->rules->assertChange($form, $old, $new);
+			$this->rules->assertChange($form, $old, $new, $sent);
 			$qb = $this->db->getQueryBuilder();
 			$qb->update(self::TABLE)
 				->set('data', $qb->createNamedParameter($this->encode($new)))
@@ -161,6 +174,7 @@ class ResponseStore {
 				->where($qb->expr()->eq('form_id', $qb->createNamedParameter($stored->id, IQueryBuilder::PARAM_INT)))
 				->orderBy('id');
 			$ids = array_map('strval', $qb->executeQuery()->fetchAll(\PDO::FETCH_COLUMN));
+			// The keys take the participants along: everyone may answer again.
 			foreach ([self::TABLE, self::KEYS, self::COUNTS] as $table) {
 				$this->deleteWhere($table, $stored->id);
 			}
@@ -297,7 +311,10 @@ class ResponseStore {
 			}
 		}
 		$qb = $this->db->getQueryBuilder();
-		$qb->select('kind', 'k', 'rid')->from(self::KEYS)->where($qb->expr()->eq('form_id', $qb->createNamedParameter($formId, IQueryBuilder::PARAM_INT)));
+		// A participant comes from no response in the file, so a copy leaves it alone.
+		$qb->select('kind', 'k', 'rid')->from(self::KEYS)
+			->where($qb->expr()->eq('form_id', $qb->createNamedParameter($formId, IQueryBuilder::PARAM_INT)))
+			->andWhere($qb->expr()->neq('kind', $qb->createNamedParameter(self::PARTICIPANT)));
 		$result = $qb->executeQuery();
 		$gone = [];
 		while ($row = $result->fetch()) {
@@ -339,7 +356,7 @@ class ResponseStore {
 			}
 		}
 		$state = static fn (array $entry): string => json_encode([array_values((array)($entry['todo'] ?? [])), (int)($entry['attempts'] ?? 0),
-			$entry['claimedAt'] ?? null, $entry['notBefore'] ?? null, $entry['language'] ?? null, !empty($entry['signedIn']), $entry['account'] ?? null]);
+			$entry['claimedAt'] ?? null, $entry['notBefore'] ?? null, $entry['language'] ?? null, ResponseOutbox::signedInColumn($entry), $entry['account'] ?? null]);
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('id', 'rid', 'event', 'todo', 'attempts', 'claimed_at', 'not_before', 'lang', 'signed_in', 'account')->from(self::OUTBOX)
 			->where($qb->expr()->eq('form_id', $qb->createNamedParameter($formId, IQueryBuilder::PARAM_INT)));
@@ -349,8 +366,9 @@ class ResponseStore {
 			$id = $row['rid'] . ':' . $row['event'];
 			$have = ['todo' => ($row['todo'] ?? '') === '' ? [] : explode(',', (string)$row['todo']), 'attempts' => (int)$row['attempts'],
 				'claimedAt' => $row['claimed_at'] === null ? null : (int)$row['claimed_at'], 'notBefore' => $row['not_before'] === null ? null : (int)$row['not_before'],
-				'language' => ($row['lang'] ?? '') === '' ? null : (string)$row['lang'], 'signedIn' => (int)$row['signed_in'] === 1,
+				'language' => ($row['lang'] ?? '') === '' ? null : (string)$row['lang'],
 				'account' => ($row['account'] ?? '') === '' ? null : (string)$row['account']];
+			$have = ResponseOutbox::withSignedInColumn($have, (int)$row['signed_in']);
 			if (isset($wanted[$id]) && $state($wanted[$id]) === $state($have)) {
 				unset($wanted[$id]);
 			} else {
@@ -459,6 +477,34 @@ class ResponseStore {
 		return $id === false ? null : (int)$id;
 	}
 
+	/** Whether any response answers the question: rows naming its id are read a page at a time, up to the first answer. */
+	public function answered(int $formId, string $questionId, int $size = 500): bool {
+		// As encode() writes the id; a database that took four-byte text later still holds rows with it escaped.
+		$needles = array_unique([json_encode($questionId, $this->jsonFlags()), json_encode($questionId, JSON_UNESCAPED_SLASHES)]);
+		$last = 0;
+		do {
+			$qb = $this->db->getQueryBuilder();
+			$qb->select('id', 'data')->from(self::TABLE)
+				->where($qb->expr()->eq('form_id', $qb->createNamedParameter($formId, IQueryBuilder::PARAM_INT)))
+				->andWhere($qb->expr()->gt('id', $qb->createNamedParameter($last, IQueryBuilder::PARAM_INT)))
+				->andWhere($qb->expr()->orX(...array_map(fn ($needle) => $qb->expr()->like('data', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter((string)$needle) . '%')), $needles)))
+				->orderBy('id')
+				->setMaxResults($size);
+			$result = $qb->executeQuery();
+			$rows = $result->fetchAll();
+			$result->closeCursor();
+			foreach ($rows as $row) {
+				$last = (int)$row['id'];
+				// A row can name the id in another answer, or hold an empty one: only a real answer ends the search.
+				$answers = self::decode($row['data'])['answers'] ?? null;
+				if (is_array($answers) && RespondentEmailField::isAnswer($answers[$questionId] ?? null)) {
+					return true;
+				}
+			}
+		} while (count($rows) === $size);
+		return false;
+	}
+
 	/** @return list<array> every response, oldest first */
 	public function all(int $formId): array {
 		return $this->page($formId)['responses'];
@@ -495,8 +541,10 @@ class ResponseStore {
 	/**
 	 * What the form's rules and its public page read of the index, from the counters: how many responses, how many chose
 	 * each option, and whether this respondent answered before.
+	 *
+	 * @param string|null $participant the account's key on a form that counts per account
 	 */
-	public function index(int $formId, array $form, ?int $count = null, ?array $respondent = null): array {
+	public function index(int $formId, array $form, ?int $count = null, ?array $respondent = null, ?string $participant = null): array {
 		$qb = $this->db->getQueryBuilder();
 		$qb->select('qid', 'val', 'n')->from(self::COUNTS)
 			->where($qb->expr()->eq('form_id', $qb->createNamedParameter($formId, IQueryBuilder::PARAM_INT)))
@@ -537,6 +585,9 @@ class ResponseStore {
 			} else {
 				$index['fingerprints'][(string)$respondent['fingerprint']] = 0;
 			}
+		}
+		if ($participant !== null && $this->hasParticipant($formId, $participant)) {
+			$index['fingerprints'][$participant] = 0;
 		}
 		return $index;
 	}
@@ -653,6 +704,22 @@ class ResponseStore {
 		return $qb->executeQuery()->fetchOne() !== false;
 	}
 
+	/** Only the form, the kind and the key: no response and no time (#176). */
+	private function addParticipant(int $formId, string $participant): void {
+		$this->db->insertIgnoreConflict(self::KEYS, [
+			'form_id' => $formId,
+			'kind' => self::PARTICIPANT,
+			'k' => StoreKey::fit($participant, self::KEY),
+			'rid' => self::NO_RESPONSE,
+			'created' => 0,
+		]);
+	}
+
+	/** Recorded apart, or still as the person key an answer from before #176 left beside it. */
+	private function hasParticipant(int $formId, string $participant): bool {
+		return $this->hasKey($formId, self::PARTICIPANT, $participant) || $this->hasKey($formId, self::PERSON, self::LEGACY_ANONYMOUS . $participant);
+	}
+
 	/** The response stored for this submission, or null when it is new (or that response was removed since). */
 	public function bySubmission(StoredForm $stored, string $submissionId): ?array {
 		return $this->byKey($stored->id, self::SUBMISSION, $submissionId);
@@ -676,6 +743,9 @@ class ResponseStore {
 			->andWhere($qb->expr()->eq('rid', $qb->createNamedParameter(self::rid($responseId))));
 		if ($kind !== null) {
 			$qb->andWhere($qb->expr()->eq('kind', $qb->createNamedParameter($kind)));
+		} else {
+			// A participant's rid names no response, though a hand-edited file could give one that id.
+			$qb->andWhere($qb->expr()->neq('kind', $qb->createNamedParameter(self::PARTICIPANT)));
 		}
 		$qb->executeStatement();
 	}
@@ -719,7 +789,8 @@ class ResponseStore {
 			'event' => $qb->createNamedParameter(str_starts_with($id, $rid . ':') ? substr($id, strlen($rid) + 1) : (string)($entry['event'] ?? '')),
 			'todo' => $qb->createNamedParameter(implode(',', array_map('strval', (array)($entry['todo'] ?? [])))),
 			'lang' => $qb->createNamedParameter(is_string($entry['language'] ?? null) ? $entry['language'] : null),
-			'signed_in' => $qb->createNamedParameter(empty($entry['signedIn']) ? 0 : 1, IQueryBuilder::PARAM_INT),
+			// Whether signed in, and where their confirmation goes: both in one column.
+			'signed_in' => $qb->createNamedParameter(ResponseOutbox::signedInColumn($entry), IQueryBuilder::PARAM_INT),
 			// A signed-in respondent's account, whose address the confirmation goes to.
 			'account' => $qb->createNamedParameter(is_string($entry['account'] ?? null) && $entry['account'] !== '' ? $entry['account'] : null),
 			// What a run made of it before: carried over from a form file, so nothing is sent twice or too soon.
@@ -788,8 +859,9 @@ class ResponseStore {
 		if (($respondent['type'] ?? null) === 'user' && is_string($respondent['user_id'] ?? null) && $respondent['user_id'] !== '') {
 			return 'u:' . $respondent['user_id'];
 		}
+		// Only an answer from before #176 carries one; a form file copied in keeps its key as it did then.
 		if (($respondent['type'] ?? null) === 'anonymous' && is_string($respondent['fingerprint'] ?? null) && $respondent['fingerprint'] !== '') {
-			return 'f:' . $respondent['fingerprint'];
+			return self::LEGACY_ANONYMOUS . $respondent['fingerprint'];
 		}
 		return null;
 	}
@@ -799,8 +871,12 @@ class ResponseStore {
 	}
 
 	private function encode(array $response): string {
+		return json_encode($response, $this->jsonFlags() | JSON_THROW_ON_ERROR);
+	}
+
+	private function jsonFlags(): int {
 		// Escaped where the database cannot hold four-byte characters: an emoji would cut the row short there.
-		return json_encode($response, ($this->db->supports4ByteText() ? JSON_UNESCAPED_UNICODE : 0) | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+		return ($this->db->supports4ByteText() ? JSON_UNESCAPED_UNICODE : 0) | JSON_UNESCAPED_SLASHES;
 	}
 
 	/** @return list<string> the upload folders a response names, through any answer */

@@ -214,5 +214,37 @@ describe('views/AdminSettings', () => {
 
 		expect(wrapper.vm.pdfAnonymous).toBe(false)
 	})
+
+	it('external images are off unless the administrator turned them on (#170)', async () => {
+		expect(mountAdmin().vm.externalImages).toBe(false)
+		expect(mountAdmin({ initialExternalImages: true }).vm.externalImages).toBe(true)
+
+		const wrapper = mountAdmin()
+		await wrapper.findAll('.tab-button').find(b => b.text().includes('Settings')).trigger('click')
+		const toggle = wrapper.findAllComponents({ name: 'NcCheckboxRadioSwitch' })
+			.find(c => c.text().includes('Allow loading external images (loosens Content Security Policy)'))
+		expect(toggle.props('modelValue')).toBe(false)
+		expect(wrapper.text()).toContain('Images uploaded to FormVox work either way.')
+		// Its own section, not part of the embed settings.
+		const section = wrapper.findAll('.settings-section').find(s => s.find('h2').text() === 'External images')
+		expect(section.text()).toContain('Allow loading external images')
+		expect(section.text()).not.toContain('Allowed domains for embedding')
+
+		await wrapper.vm.toggleExternalImages(true)
+
+		expect(axios.post).toHaveBeenCalledWith(expect.stringContaining('/apps/formvox/api/settings/external-images'), { enabled: true })
+		expect(wrapper.vm.externalImages).toBe(true)
+		expect(wrapper.vm.savingExternalImages).toBe(false)
+	})
+
+	it('external images that cannot be saved stay as they were', async () => {
+		axios.post.mockRejectedValueOnce(new Error('down'))
+		const wrapper = mountAdmin()
+
+		await wrapper.vm.toggleExternalImages(true)
+
+		expect(wrapper.vm.externalImages).toBe(false)
+		expect(wrapper.vm.savingExternalImages).toBe(false)
+	})
 })
 

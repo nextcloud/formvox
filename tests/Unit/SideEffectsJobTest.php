@@ -57,6 +57,8 @@ class SideEffectsJobTest extends TestCase {
 	private bool $pdfKept = true;
 	/** @var list<?string> the account each confirmation email was given */
 	private array $mailAccounts = [];
+	/** @var list<?string> where each confirmation email was settled to go */
+	private array $mailTargets = [];
 	/** @var list<array|null> the pdf block each webhook was given */
 	private array $pdfBlocks = [];
 	/** @var list<int> the outbox writes of a run, counted from 1, that the database fails */
@@ -178,7 +180,7 @@ class SideEffectsJobTest extends TestCase {
 			return true;
 		});
 		$mail = $this->createMock(ConfirmationMail::class);
-		$mail->method('send')->willReturnCallback(function (array $form, array $answers, string $language, ?\Closure $pdf = null, ?string $account = null, int $fileId = 0, string $pdfName = '') {
+		$mail->method('send')->willReturnCallback(function (array $form, array $answers, string $language, ?\Closure $pdf = null, ?string $account = null, int $fileId = 0, string $pdfName = '', ?string $target = null) {
 			if (isset($this->throws['mail'])) {
 				throw $this->throws['mail'];
 			}
@@ -186,6 +188,7 @@ class SideEffectsJobTest extends TestCase {
 			$this->mailPdf = $pdf;
 			$this->mailPdfName = $pdfName;
 			$this->mailAccounts[] = $account;
+			$this->mailTargets[] = $target;
 			return $this->mailServerUp;
 		});
 
@@ -898,6 +901,22 @@ class SideEffectsJobTest extends TestCase {
 		$this->runJob();
 
 		$this->assertSame(['bob', 'carol', '', null], $this->mailAccounts);
+	}
+
+	/** The email follows where the submit settled it goes; an entry from before that was kept, or an anonymous one, has none. */
+	public function testTheEmailFollowsWhereTheSubmitSettledItGoes(): void {
+		$this->stored = $this->form([
+			$this->entry('r1', [ResponseOutbox::MAIL], 0, ResponseOutbox::CREATED, ['signedIn' => true, 'account' => 'bob', 'target' => 'account']),
+			$this->entry('r2', [ResponseOutbox::MAIL], 0, ResponseOutbox::CREATED, ['signedIn' => true, 'account' => 'carol', 'target' => 'typed']),
+			$this->entry('r3', [ResponseOutbox::MAIL], 0, ResponseOutbox::CREATED, ['signedIn' => true, 'account' => 'dave']),
+			$this->entry('r4', [ResponseOutbox::MAIL], 0, ResponseOutbox::CREATED, ['target' => 'typed']),
+			$this->entry('r5', [ResponseOutbox::MAIL], 0, ResponseOutbox::CREATED, ['target' => 'own']),
+		], ['r1', 'r2', 'r3', 'r4', 'r5']);
+
+		$this->runJob();
+
+		$this->assertSame(['account', 'typed', null, null, 'own'], $this->mailTargets);
+		$this->assertSame([null], array_slice($this->mailAccounts, 4), 'their own address on an anonymous form: no account to look up');
 	}
 
 	/** The response must arrive even where its PDF cannot be kept: after PDF_TRIES the webhook goes with pdf null (PO). */

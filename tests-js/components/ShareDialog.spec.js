@@ -301,6 +301,31 @@ describe('ShareDialog', () => {
 		expect(wrapper.vm.embedCode()).toContain('height="950px"')
 	})
 
+	it('shows under Embed exactly the code that Copy copies, also after the options change', async () => {
+		const writeText = vi.fn().mockResolvedValue(undefined)
+		Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+		const wrapper = mountDialog(makeForm({ public_token: 'tok123' }))
+		await flushPromises()
+		await wrapper.get('.section-toggle').trigger('click')
+		const shown = () => wrapper.get('.embed-code').text()
+		const copied = async () => {
+			await wrapper.get('.embed-code-container [data-stub="NcButton"]').trigger('click')
+			await flushPromises()
+			return writeText.mock.calls.at(-1)[0]
+		}
+
+		expect(shown()).toMatch(/^<iframe src="[^"]*\/apps\/formvox\/embed\/7\/tok123" width="100%" height="\d+px"/)
+		expect(shown()).toBe(await copied())
+
+		await wrapper.get('.embed-option input[type="checkbox"]').setValue(false)
+		const [width, height] = wrapper.findAll('.embed-option .size-input')
+		await width.setValue(500)
+		await height.setValue(950)
+
+		expect(shown()).toContain('width="500px" height="950px"')
+		expect(shown()).toBe(await copied())
+	})
+
 	// ---- replaceShareLink error path ----
 
 	it('replaceShareLink keeps the old link when the server returns no token', async () => {
@@ -775,19 +800,72 @@ describe('ShareDialog', () => {
 		expect(login.attributes('disabled')).toBeUndefined()
 	})
 
-	it('says honestly how a repeat is recognised on an anonymous form without login', async () => {
-		const honest = 'a repeat is recognized by network and browser'
-		const open = async (settings) => {
+	describe('the hints on one answer each (#176)', () => {
+		const browserOnly = 'Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond.'
+		const perAccount = 'One answer per account. Who gave which answer stays anonymous.'
+		const hints = async (settings) => {
 			const wrapper = mountDialog(makeForm({ public_token: 'tok', ...settings }))
 			await flushPromises()
-			return wrapper.text().includes(honest)
+			return wrapper.findAll('.settings-section .hint').map(h => h.text()).filter(text => [browserOnly, perAccount].includes(text))
 		}
 
-		expect(await open({ anonymous: true, allow_multiple: false })).toBe(true)
-		expect(await open({ anonymous: true, allow_multiple: true })).toBe(false)
-		expect(await open({ anonymous: true, allow_multiple: false, require_login: true })).toBe(false)
-		expect(await open({ anonymous: true, allow_multiple: false, allowed_groups: ['staff'] })).toBe(false)
-		expect(await open({ anonymous: false, allow_multiple: false })).toBe(false)
+		it('says that without login only the browser remembers an answer', async () => {
+			expect(await hints({ anonymous: true, allow_multiple: false })).toEqual([browserOnly])
+		})
+
+		it('says one answer per account, anonymous all the same, where respondents sign in', async () => {
+			expect(await hints({ anonymous: true, allow_multiple: false, require_login: true })).toEqual([perAccount])
+			expect(await hints({ anonymous: true, allow_multiple: false, allowed_groups: ['staff'] })).toEqual([perAccount])
+			expect(await hints({ anonymous: true, allow_multiple: false, allowed_users: ['bob'], require_login: true })).toEqual([perAccount])
+		})
+
+		it('says neither where several answers are allowed, or where the form records who answered', async () => {
+			expect(await hints({ anonymous: true, allow_multiple: true })).toEqual([])
+			expect(await hints({ anonymous: true, allow_multiple: true, require_login: true })).toEqual([])
+			expect(await hints({ anonymous: false, allow_multiple: false })).toEqual([])
+		})
+
+		it('puts the browser hint under the multiple switch, the account hint under the login switch', async () => {
+			const text = async (settings) => {
+				const wrapper = mountDialog(makeForm({ public_token: 'tok', anonymous: true, allow_multiple: false, ...settings }))
+				await flushPromises()
+				return wrapper.find('.settings-section').text()
+			}
+			const browser = await text({})
+			expect(browser.indexOf(browserOnly)).toBeGreaterThan(browser.indexOf('Allow multiple submissions'))
+			expect(browser.indexOf(browserOnly)).toBeLessThan(browser.indexOf('Require login to respond', browser.indexOf(browserOnly) + browserOnly.length))
+			const account = await text({ require_login: true })
+			expect(account.indexOf(perAccount)).toBeGreaterThan(account.indexOf('Require login to respond'))
+		})
+
+		it('counts restrictions only once accounts or groups are chosen, as the server does', async () => {
+			const wrapper = mountDialog(makeForm({ public_token: 'tok', anonymous: true, allow_multiple: false }))
+			await flushPromises()
+			const shown = () => wrapper.findAll('.settings-section .hint').map(h => h.text()).filter(text => [browserOnly, perAccount].includes(text))
+
+			wrapper.vm.accessRestrictions.enabled = true
+			await flushPromises()
+			expect(shown()).toEqual([browserOnly])
+
+			wrapper.vm.accessRestrictions.groups.push({ id: 'staff', displayName: 'Staff' })
+			await flushPromises()
+			expect(shown()).toEqual([perAccount])
+		})
+
+		it('follows the switches as they change', async () => {
+			const wrapper = mountDialog(makeForm({ public_token: 'tok', anonymous: true, allow_multiple: false }))
+			await flushPromises()
+			const shown = () => wrapper.findAll('.settings-section .hint').map(h => h.text()).filter(text => [browserOnly, perAccount].includes(text))
+			expect(shown()).toEqual([browserOnly])
+
+			await wrapper.vm.updateResponseSetting('require_login', true)
+			await flushPromises()
+			expect(shown()).toEqual([perAccount])
+
+			await wrapper.vm.updateResponseSetting('allow_multiple', true)
+			await flushPromises()
+			expect(shown()).toEqual([])
+		})
 	})
 
 	// ---- read-only: everything visible, nothing changeable ----
@@ -1089,6 +1167,138 @@ describe('ShareDialog', () => {
 		const emailQs = lastCall[1].questions.filter(q => q.useAsRespondentEmail)
 		expect(emailQs).toHaveLength(1)
 		expect(emailQs[0].id).toBe('qx')
+	})
+
+	describe('toggling the confirmation email on and off', () => {
+		const generated = (form) => form.questions.filter(q => q.autoGenerated && q.validation?.type === 'email')
+		const sentQuestions = () => axios.put.mock.calls.at(-1)[1].questions
+
+		it.each([
+			['with responses', 3],
+			['without responses', 0],
+		])('five times %s leaves exactly one generated e-mail question', async (_, responses) => {
+			const form = makeForm({ public_token: 'tok' })
+			form.questions = [{ id: 'q1', type: 'text', question: 'Name' }]
+			form.pages = [{ id: 'p1', questions: ['q1'] }, { id: 'p2', questions: [] }]
+			form._index = { response_count: responses }
+			const wrapper = mountDialog(form)
+			await flushPromises()
+
+			for (let i = 0; i < 5; i++) {
+				await wrapper.vm.toggleConfirmationEmail(true)
+				await flushPromises()
+				expect(generated(form)).toHaveLength(1)
+				expect(sentQuestions().filter(q => q.useAsRespondentEmail)).toHaveLength(1)
+				await wrapper.vm.toggleConfirmationEmail(false)
+				await flushPromises()
+				expect(sentQuestions().filter(q => q.useAsRespondentEmail)).toHaveLength(0)
+			}
+			await wrapper.vm.toggleConfirmationEmail(true)
+			await flushPromises()
+
+			const [email] = generated(form)
+			expect(generated(form)).toHaveLength(1)
+			expect(email.useAsRespondentEmail).toBe(true)
+			expect(form.pages.flatMap(p => p.questions).filter(id => id === email.id)).toHaveLength(1)
+		})
+
+		it('on again flags the generated question kept for its answers instead of adding one', async () => {
+			const form = makeForm({ public_token: 'tok' })
+			const kept = { id: 'qkept', type: 'text', required: true, autoGenerated: true, useAsRespondentEmail: false, validation: { type: 'email' } }
+			form.questions = [{ id: 'q1', type: 'text' }, kept]
+			form._index = { response_count: 2 }
+			const wrapper = mountDialog(form)
+			await flushPromises()
+
+			await wrapper.vm.toggleConfirmationEmail(true)
+			await flushPromises()
+
+			expect(sentQuestions().map(q => q.id)).toEqual(['q1', 'qkept'])
+			expect(sentQuestions()[1].useAsRespondentEmail).toBe(true)
+		})
+
+		it('on again flags the first of several kept ones', async () => {
+			const form = makeForm({ public_token: 'tok' })
+			const kept = (id) => ({ id, type: 'text', autoGenerated: true, useAsRespondentEmail: false, validation: { type: 'email' } })
+			form.questions = [kept('qa'), kept('qb'), kept('qc')]
+			form._index = { response_count: 2 }
+			const wrapper = mountDialog(form)
+			await flushPromises()
+
+			await wrapper.vm.toggleConfirmationEmail(true)
+			await flushPromises()
+
+			expect(sentQuestions().map(q => [q.id, q.useAsRespondentEmail])).toEqual([['qa', true], ['qb', false], ['qc', false]])
+		})
+
+		it('leaves the form as it was when the save fails', async () => {
+			axios.put.mockRejectedValue(new Error('boom'))
+			const form = makeForm({ public_token: 'tok' })
+			const kept = { id: 'qkept', type: 'text', autoGenerated: true, useAsRespondentEmail: false, validation: { type: 'email' } }
+			form.questions = [kept]
+			const wrapper = mountDialog(form)
+			await flushPromises()
+
+			await wrapper.vm.toggleConfirmationEmail(true)
+			await flushPromises()
+
+			expect(form.questions[0].useAsRespondentEmail).toBe(false)
+		})
+	})
+
+	// ---- where the confirmation and its PDF go, as the dialog tells the owner (PO 10-12) ----
+
+	describe('the hints on where the confirmation goes', () => {
+		const added = 'An email question is added to your form automatically.'
+		const typed = 'Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent.'
+		const account = "Signed-in respondents receive it at their account's e-mail address. Others receive it at the address they enter in the question marked as their e-mail."
+		const pdfTyped = "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+		const pdfAccount = "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
+		const confirmationWithPdf = { public_token: 'tok', sendConfirmationEmail: true, keepResponsePdf: true, confirmationEmailPdf: true }
+
+		const hints = (wrapper) => wrapper.findAll('.confirmation-email-fields .hint').map(h => h.text())
+		const open = async (settings) => {
+			const wrapper = mountDialog(makeForm({ ...confirmationWithPdf, ...settings }))
+			await flushPromises()
+			return wrapper
+		}
+
+		it.each([
+			['by default', {}],
+			['collecting anonymously', { anonymous: true }],
+			['collecting anonymously with login required', { anonymous: true, require_login: true }],
+		])('on a form %s say only the typed address gets it', async (_, settings) => {
+			const wrapper = await open(settings)
+
+			expect(hints(wrapper)).toEqual([`${added} ${typed}`, pdfTyped])
+		})
+
+		it('on a form that records who answered keep the account sentences', async () => {
+			const wrapper = await open({ anonymous: false })
+
+			expect(hints(wrapper)).toEqual([`${added} ${account}`, pdfAccount])
+		})
+
+		it('follow the anonymous switch as soon as the owner toggles it', async () => {
+			const wrapper = await open({})
+			const anonymously = wrapper.findAllComponents({ name: 'NcCheckboxRadioSwitch' }).find(c => c.text().includes('Collect anonymously'))
+
+			anonymously.vm.$emit('update:model-value', false)
+			await wrapper.vm.$nextTick()
+			expect(hints(wrapper)).toEqual([`${added} ${account}`, pdfAccount])
+
+			anonymously.vm.$emit('update:model-value', true)
+			await wrapper.vm.$nextTick()
+			expect(hints(wrapper)).toEqual([`${added} ${typed}`, pdfTyped])
+		})
+
+		it('show no PDF hint while the PDF is not attached', async () => {
+			for (const anonymous of [true, false]) {
+				const wrapper = await open({ anonymous, confirmationEmailPdf: false })
+
+				expect(hints(wrapper)).toEqual([`${added} ${anonymous ? typed : account}`])
+			}
+		})
 	})
 
 	it('a link setting that fails to save springs back to what is stored', async () => {

@@ -23,6 +23,11 @@ describe('utils/blockHtml', () => {
 		expect(clean('<p style="background-color: url(https://evil.example/x)">x</p>')).toBe('<p>x</p>')
 	})
 
+	it('drops text and background colours on request, for a high-contrast theme', () => {
+		expect(sanitizeBlockHtml('<div><p style="color: red; background-color: navy; text-align: center">Hi</p></div>', { colours: false }))
+			.toBe('<p style="text-align: center">Hi</p>')
+	})
+
 	it('keeps no class, and gives a link to a new tab noopener', () => {
 		expect(clean('<span class="header-menu">x</span>')).toBe('<span>x</span>')
 		expect(clean('<a href="https://example.com" target="_top">x</a>'))

@@ -17,7 +17,9 @@
 <script>
 import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
 import EasyMDE from 'easymde';
+import { loadState } from '@nextcloud/initial-state';
 import 'easymde/dist/easymde.min.css';
+import '@/styles/markdown.scss';
 import BoldIcon from 'vue-material-design-icons/FormatBold.vue';
 import ItalicIcon from 'vue-material-design-icons/FormatItalic.vue';
 import HeadingIcon from 'vue-material-design-icons/FormatHeader1.vue';
@@ -39,6 +41,11 @@ export default {
       default: '',
     },
     placeholder: {
+      type: String,
+      default: '',
+    },
+    // The name a screen reader gives the text; without one, the placeholder.
+    label: {
       type: String,
       default: '',
     },
@@ -103,6 +110,9 @@ export default {
       activeStates.value = next;
     };
 
+    // Without the admin's switch the form's pages block outside images, so the editor offers none.
+    const externalImages = loadState('formvox', 'externalImages', false) === true;
+
     onMounted(() => {
       mde = new EasyMDE({
         element: textareaEl.value,
@@ -115,7 +125,12 @@ export default {
         minHeight: props.minHeight,
         maxHeight: props.maxHeight,
         toolbar: false, // we render our own toolbar with NC-style icons above
+        previewClass: ['editor-preview', 'fv-markdown'],
+        ...(externalImages ? {} : { shortcuts: { drawImage: null } }),
       });
+      // Tab moves on, as in any field, instead of typing a tab; lists indent with Ctrl+] and Ctrl+[ (Cmd on a Mac).
+      mde.codemirror.setOption('extraKeys', { ...mde.codemirror.getOption('extraKeys'), Tab: false, 'Shift-Tab': false });
+      mde.codemirror.setOption('screenReaderLabel', props.label || props.placeholder);
 
       mde.codemirror.on('change', () => {
         if (suppressNext) {
@@ -181,7 +196,7 @@ export default {
       { id: 'align-right', title: t('formvox', 'Align right'), icon: AlignRightIcon, align: 'right' },
       // TRANSLATORS: Tooltip of the text editor button that shows or hides the preview
       { id: 'preview', title: t('formvox', 'Toggle preview'), icon: EyeIcon, fn: 'togglePreview' },
-    ];
+    ].filter((a) => a.id !== 'image' || externalImages);
 
     const run = (a) => {
       // Alignment buttons don't mutate the markdown — they emit an update
@@ -314,19 +329,8 @@ export default {
       color: var(--color-main-text);
       padding: 12px 16px;
 
-      h1 { font-size: 1.6em; font-weight: 700; margin: 0.5em 0 0.3em; }
-      h2 { font-size: 1.35em; font-weight: 700; margin: 0.5em 0 0.3em; }
-      h3 { font-size: 1.15em; font-weight: 700; margin: 0.5em 0 0.3em; }
-      h4, h5, h6 { font-weight: 700; margin: 0.5em 0 0.3em; }
-      p { margin: 0.4em 0; }
-      ul { list-style: disc; padding-left: 1.5em; margin: 0.4em 0; }
-      ol { list-style: decimal; padding-left: 1.5em; margin: 0.4em 0; }
-      li { margin: 0.2em 0; }
-      a { color: var(--color-primary-element); text-decoration: underline; }
-      code { background: var(--color-background-hover); padding: 2px 4px; border-radius: 3px; font-family: monospace; }
-      pre { background: var(--color-background-hover); padding: 8px; border-radius: 4px; overflow-x: auto; }
-      blockquote { border-left: 3px solid var(--color-border); padding-left: 12px; color: var(--color-text-maxcontrast); margin: 0.4em 0; }
-      img { max-width: 100%; height: auto; }
+      // EasyMDE's own light grey would hide the code in dark mode.
+      pre { background: var(--fv-markdown-code-bg); }
     }
   }
 }

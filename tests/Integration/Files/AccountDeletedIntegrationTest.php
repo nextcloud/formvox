@@ -97,13 +97,14 @@ class AccountDeletedIntegrationTest extends IntegrationTestCase {
 		$fileId = (int)$repository->create('Account ' . uniqid(), $folder)['fileId'];
 		$repository->update($fileId, [
 			'questions' => [['id' => 'q', 'type' => 'text', 'question' => 'Q']],
-			'settings' => ['anonymous' => true, 'allow_multiple' => true],
+			// Signed in: who answered is kept as a participant key, apart from the answers (#176).
+			'settings' => ['anonymous' => true, 'allow_multiple' => true, 'require_login' => true],
 		]);
 		foreach (['Anna', 'Bob'] as $i => $name) {
 			$request = $this->createMock(IRequest::class);
 			$request->method('getRemoteAddress')->willReturn('192.0.2.' . ($i + 1));
 			$request->method('getHeader')->willReturn('IT browser');
-			Server::get(ResponseService::class)->submitAnonymousWithForm($fileId, $repository->loadPublic($fileId), ['q' => $name], $request);
+			Server::get(ResponseService::class)->submitAnonymousWithForm($fileId, $repository->loadPublic($fileId), ['q' => $name], $request, strtolower($name), 'fill-' . $name . '-0000000000');
 		}
 		Server::get(UploadService::class)->storeUploadPublic($fileId, self::GROUP, $this->makeUploadedFile('cv.pdf', 'cv', 'application/pdf'));
 		$file = $this->userFolder->getFirstNodeById($fileId);
@@ -309,7 +310,7 @@ class AccountDeletedIntegrationTest extends IntegrationTestCase {
 	/** The account is in the outbox as a respondent of another account's form: no email goes to anyone for it. */
 	public function testAConfirmationForADeletedRespondentIsCrossedOffUnsent(): void {
 		$file = $this->writeFormFile($this->userFolder, 'Confirm ' . uniqid(), [
-			'settings' => ['allow_multiple' => true, 'anonymous' => true, 'public_token' => 'tok', 'sendConfirmationEmail' => true, 'notify_owner' => false],
+			'settings' => ['allow_multiple' => true, 'anonymous' => false, 'public_token' => 'tok', 'sendConfirmationEmail' => true, 'notify_owner' => false],
 			'questions' => [['id' => 'q1', 'type' => 'text', 'question' => 'Email', 'useAsRespondentEmail' => true]],
 		]);
 		$fileId = $file->getId();
@@ -317,7 +318,7 @@ class AccountDeletedIntegrationTest extends IntegrationTestCase {
 		$leaver = $this->ensureUser($this->leaver);
 		$leaver->setSystemEMailAddress('leaver@example.org');
 		$form = $repository->loadPublic($fileId);
-		Server::get(ResponseService::class)->submitAnonymousWithForm($fileId, $form, ['q1' => 'typed@example.org'], Server::get(IRequest::class), null, null, null, $this->leaver);
+		Server::get(ResponseService::class)->submitAuthenticated($fileId, $form, ['q1' => 'typed@example.org'], $this->leaver, 'Leaver');
 		$stored = $this->row($file);
 		$this->assertSame($this->leaver, Server::get(OutboxStore::class)->entries($stored->id)[0]['account'] ?? null);
 

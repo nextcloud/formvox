@@ -69,6 +69,21 @@ Beperk welke externe domeinen FormVox-formulieren mogen embedden:
 
 **Beveiligings-notitie:** door embed-domeinen te beperken voorkom je dat je formulieren op ongeautoriseerde websites worden geëmbed, wat het risico op phishing-aanvallen verlaagt.
 
+#### Externe afbeeldingen
+
+Afbeeldingen in formulierbeschrijvingen die op andere websites staan (Markdown `![alt](https://…)`), worden standaard
+geblokkeerd. Zet om ze te tonen **Externe afbeeldingen toestaan (versoepelt de Content Security Policy)** aan op het
+**Instellingen**-tabblad, onder **Externe afbeeldingen**, of zet `allow_external_images` met occ (zie
+[Config-waarden](#config-waarden)).
+
+**Beveiligings-notitie:** deze schakelaar voegt `https:` toe aan de `img-src`-directive van de Content Security Policy
+van de formuliereditor en het openbare formulier, ook als dat is ingesloten. Die pagina's mogen dan afbeeldingen van
+elke HTTPS-host laden, trackingpixels inbegrepen: die host ziet het IP-adres en de browser van iedereen die het
+formulier opent. Andere Nextcloud-pagina's veranderen niet. Afbeeldingen die naar FormVox zijn geüpload (logo en
+afbeeldingsblokken), werken ook zonder.
+
+Vóór 1.6.1 stond FormVox afbeeldingen van elk HTTPS-adres toe op elke Nextcloud-pagina, zonder schakelaar.
+
 
 #### PDF-bevestiging
 
@@ -82,14 +97,20 @@ gemaakt. De resultaten tonen geen PDF-download of ZIP, de PDF-route van de API a
 webhooks sturen `"pdf": null` mee en **PDF van het antwoord meesturen** is niet aan te zetten. Een import krijgt nooit
 PDF's, wat de schakelaar ook zegt.
 
-Formulieren kunnen invullers hun antwoorden als PDF meesturen met de bevestigingsmail. Een ingelogde invuller krijgt de
-bevestiging, met PDF, op het e-mailadres van zijn account; een account zonder adres krijgt geen bevestiging. Standaard
-krijgen alleen zij die PDF: een anonieme invuller typt het adres zelf in, en dat wordt niet gecontroleerd. Onder
-**Instellingen → PDF-bevestiging** zet **PDF ook naar anonieme invullers sturen** dat ook voor anonieme invullers aan.
-Dan gaan er hooguit 3 van zulke mails per dag naar één adres en 200 per formulier per uur; daarboven gaat de mail zonder
-PDF. Om die limieten te bewaken is Redis of Memcached nodig als geheugencache van Nextcloud: APCu telt in elk
-PHP-proces apart. Zonder staat de schakelaar uit en is hij niet aan te zetten; het overzicht met setup-checks van
-Nextcloud meldt dat.
+Formulieren kunnen invullers hun antwoorden als PDF meesturen met de bevestigingsmail. Op een formulier dat vastlegt wie
+antwoordde, krijgt een ingelogde invuller de bevestiging, met PDF, op het e-mailadres van zijn account, en de
+e-mailvraag die de bevestiging toevoegt, wordt hem niet gevraagd. Een eigen vraag van het formulier die als zijn
+e-mailadres is gemarkeerd, staat al ingevuld met het adres van zijn account: typt hij daar een ander adres, dan gaat de
+bevestiging naar dat adres als een getypt adres; met het adres van zijn account of een lege vraag gaat hij naar zijn
+account. Heeft zijn account geen adres, of een ongeldig adres, dan krijgt hij alleen een bevestiging als hij daar een
+adres typt. Een formulier dat anoniem verzamelt, ook een waarvoor je moet inloggen, gebruikt het account nooit:
+iedereen, ingelogd of niet, typt het adres waar de bevestiging heen gaat, en zonder getypt adres gaat er niets.
+Standaard krijgt alleen het eigen adres van een account de PDF, ook als een ingelogde invuller het op een anoniem
+formulier typt; elk ander getypt adres wordt niet gecontroleerd. Onder **Instellingen → PDF-bevestiging** zet **PDF ook
+naar anonieme invullers sturen** dat ook voor een getypt adres aan, ook dat van een ingelogde invuller. Dan gaan er
+hooguit 3 van zulke mails per dag naar één adres en 200 per formulier per uur; daarboven gaat de mail zonder PDF. Om die
+limieten te bewaken is Redis of Memcached nodig als geheugencache van Nextcloud: APCu telt in elk PHP-proces apart.
+Zonder staat de schakelaar uit en is hij niet aan te zetten; het overzicht met setup-checks van Nextcloud meldt dat.
 
 #### PDF's en webhooks: serverinstellingen die ertoe doen
 
@@ -181,6 +202,9 @@ Stel configuratie in via config.php of occ:
 ```bash
 # Telemetrie uitschakelen
 sudo -u www-data php occ config:app:set formvox telemetry_enabled --value=0
+
+# Afbeeldingen van externe websites toestaan (standaard: false; true, 1, yes en on tellen alle als aan)
+sudo -u www-data php occ config:app:set formvox allow_external_images --value=true
 
 # Standaard-branding-kleur instellen
 sudo -u www-data php occ config:app:set formvox default_accent_color --value=#0082c9

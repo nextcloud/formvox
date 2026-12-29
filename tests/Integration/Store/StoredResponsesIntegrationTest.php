@@ -44,13 +44,13 @@ class StoredResponsesIntegrationTest extends IntegrationTestCase {
 		return $fileId;
 	}
 
-	/** A respondent from their own address, unless $same names an earlier one. */
-	private function submit(int $fileId, array $answers, ?int $same = null, ?string $submissionId = null): array {
+	/** A respondent from their own address, unless $same names an earlier one; signed in as $account where the form asks. */
+	private function submit(int $fileId, array $answers, ?int $same = null, ?string $submissionId = null, ?string $account = null): array {
 		$who = $same ?? ++$this->visitor;
 		$request = $this->createMock(IRequest::class);
 		$request->method('getRemoteAddress')->willReturn('192.0.2.' . $who);
 		$request->method('getHeader')->willReturn('IT browser');
-		return $this->responses->submitAnonymousWithForm($fileId, $this->repository->loadPublic($fileId), $answers, $request, null, $submissionId);
+		return $this->responses->submitAnonymousWithForm($fileId, $this->repository->loadPublic($fileId), $answers, $request, $account, $submissionId);
 	}
 
 	private function stored(int $fileId): int {
@@ -84,18 +84,30 @@ class StoredResponsesIntegrationTest extends IntegrationTestCase {
 		}
 	}
 
-	public function testOnePersonAnswersOnceWhereOnlyOnceIsAllowed(): void {
-		$fileId = $this->form(['allow_multiple' => false]);
-		$this->submit($fileId, ['q' => 'first'], 1);
+	/** Where respondents sign in: one answer per account, wherever they answer from (#176). */
+	public function testOneAccountAnswersOnceWhereOnlyOnceIsAllowed(): void {
+		$fileId = $this->form(['allow_multiple' => false, 'require_login' => true]);
+		$this->submit($fileId, ['q' => 'first'], 1, null, 'anna');
 
 		try {
-			$this->submit($fileId, ['q' => 'again'], 1);
-			$this->fail('the same respondent answered twice');
+			$this->submit($fileId, ['q' => 'again'], 2, null, 'anna');
+			$this->fail('the same account answered twice');
 		} catch (ResponseRefusedException $e) {
+			$this->assertSame('already_answered', $e->getReason());
 			$this->assertSame(1, $this->stored($fileId));
 		}
-		$this->submit($fileId, ['q' => 'someone else'], 2);
+		$this->submit($fileId, ['q' => 'someone else'], 1, null, 'bob');
 		$this->assertSame(2, $this->stored($fileId));
+	}
+
+	/** Without login nothing recognises a repeat: colleagues behind one address with the same browser all answer (#176). */
+	public function testWithoutLoginOneAddressAndBrowserAnswerAgain(): void {
+		$fileId = $this->form(['allow_multiple' => false]);
+		$this->submit($fileId, ['q' => 'Ann'], 1);
+		$this->submit($fileId, ['q' => 'Bob'], 1);
+
+		$this->assertSame(2, $this->stored($fileId));
+		$this->assertSame([['type' => 'anonymous'], ['type' => 'anonymous']], array_column($this->repository->load($fileId)['responses'], 'respondent'));
 	}
 
 	public function testAnOptionsCapacityCountsOnlyItsOwnQuestion(): void {
@@ -157,16 +169,16 @@ class StoredResponsesIntegrationTest extends IntegrationTestCase {
 	}
 
 	public function testDeletingAllEmptiesTheForm(): void {
-		$fileId = $this->form(['allow_multiple' => false]);
-		$this->submit($fileId, ['q' => 'a'], 1);
-		$this->submit($fileId, ['q' => 'b'], 2);
+		$fileId = $this->form(['allow_multiple' => false, 'require_login' => true]);
+		$this->submit($fileId, ['q' => 'a'], 1, null, 'anna');
+		$this->submit($fileId, ['q' => 'b'], 2, null, 'bob');
 
 		Server::get(ResponsePersistenceService::class)->deleteAll(Server::get(FormFileLocator::class)->getFileById($fileId));
 
 		$this->assertSame(0, $this->stored($fileId));
 		$this->assertSame([], $this->repository->load($fileId)['responses']);
 		// Who answered is forgotten with the answers.
-		$this->submit($fileId, ['q' => 'a again'], 1);
+		$this->submit($fileId, ['q' => 'a again'], 1, null, 'anna');
 		$this->assertSame(1, $this->stored($fileId));
 	}
 

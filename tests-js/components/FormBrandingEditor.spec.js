@@ -46,8 +46,9 @@ describe('FormBrandingEditor', () => {
 		expect(emitted).toBeTruthy()
 		const payload = emitted.at(-1)[0]
 		expect(payload).not.toBeNull()
-		// Defaults to DEFAULT_BRANDING when no branding was supplied.
-		expect(payload.globalStyles.primaryColor).toBe('#0082c9')
+		// Starts from the Nextcloud preset when no branding was supplied.
+		expect(payload.globalStyles.primaryColor).toBe('#00679e')
+		expect(payload.globalStyles.backgroundColor).toBe('#ffffff')
 		// PageBuilder now renders.
 		expect(wrapper.findComponent({ name: 'PageBuilder' }).exists()).toBe(true)
 	})

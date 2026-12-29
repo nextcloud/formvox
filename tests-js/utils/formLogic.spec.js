@@ -32,6 +32,11 @@ describe('utils/formLogic', () => {
 		expect([...analyse(c.form, c.answers).hiddenByCondition]).toEqual([])
 	})
 
+	it('hides a retired e-mail question on the page it is on, as a condition would', () => {
+		const c = cases.forms.find(f => f.name === 'a retired e-mail question on a page stays hidden there')
+		expect([...analyse(c.form, c.answers).hiddenByCondition]).toEqual(['g1'])
+	})
+
 	describe('Next', () => {
 		const routed = cases.forms.find(f => f.name === 'routing skips a page, and what is on it').form
 		const loop = cases.forms.find(f => f.name === 'a rule back to a page already visited leads on to the next page').form

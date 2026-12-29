@@ -22,25 +22,43 @@
 
             <NcActions v-if="permissions.canDownload || permissions.editSettings">
               <NcActionButton v-if="permissions.canDownload" @click="exportCsv">
+                <template #icon>
+                  <CsvIcon :size="20" />
+                </template>
                 <!-- TRANSLATORS: Verb: button; CSV is a file format -->
                 {{ t('formvox', 'Export CSV') }}
               </NcActionButton>
               <NcActionButton v-if="permissions.canDownload" @click="exportExcel">
+                <template #icon>
+                  <ExcelIcon :size="20" />
+                </template>
                 <!-- TRANSLATORS: Verb: button; Excel is a product name -->
                 {{ t('formvox', 'Export Excel') }}
               </NcActionButton>
               <NcActionButton v-if="permissions.canDownload" @click="exportJson">
+                <template #icon>
+                  <JsonIcon :size="20" />
+                </template>
                 <!-- TRANSLATORS: Verb: button; JSON is a file format -->
                 {{ t('formvox', 'Export JSON') }}
               </NcActionButton>
               <NcActionButton v-if="permissions.canDownload" @click="exportAllOdt">
+                <template #icon>
+                  <OdtIcon :size="20" />
+                </template>
                 <!-- TRANSLATORS: Verb: button; ODT is the OpenDocument text format -->
                 {{ t('formvox', 'Export ODT') }}
               </NcActionButton>
               <NcActionButton v-if="permissions.canDownload && keepsPdf" @click="exportPdfs">
+                <template #icon>
+                  <PdfIcon :size="20" />
+                </template>
                 {{ t('formvox', 'Export PDFs (ZIP)') }}
               </NcActionButton>
               <NcActionButton v-if="permissions.editSettings" @click="showTemplateDialog = true">
+                <template #icon>
+                  <TemplateIcon :size="20" />
+                </template>
                 {{ t('formvox', 'ODT template …') }}
               </NcActionButton>
             </NcActions>
@@ -57,14 +75,14 @@
 
         <div class="view-toggle">
           <NcButton
-            :type="view === 'summary' ? 'primary' : 'secondary'"
+            :variant="view === 'summary' ? 'primary' : 'secondary'"
             @click="view = 'summary'"
           >
             <!-- TRANSLATORS: Noun: name of a tab -->
             {{ t('formvox', 'Summary') }}
           </NcButton>
           <NcButton
-            :type="view === 'responses' ? 'primary' : 'secondary'"
+            :variant="view === 'responses' ? 'primary' : 'secondary'"
             @click="view = 'responses'"
           >
             <!-- TRANSLATORS: Name of a tab -->
@@ -87,21 +105,21 @@
             <div v-if="isChoiceType(question.type)" class="chart-section">
               <div class="chart-toggle">
                 <NcButton
-                  :type="getChartType(question.id) === 'bar' ? 'primary' : 'tertiary'"
+                  :variant="getChartType(question.id) === 'bar' ? 'primary' : 'tertiary'"
                   @click="setChartType(question.id, 'bar')"
                 >
                   <!-- TRANSLATORS: Chart type: bar chart; keep it short -->
                   {{ t('formvox', 'Bar') }}
                 </NcButton>
                 <NcButton
-                  :type="getChartType(question.id) === 'pie' ? 'primary' : 'tertiary'"
+                  :variant="getChartType(question.id) === 'pie' ? 'primary' : 'tertiary'"
                   @click="setChartType(question.id, 'pie')"
                 >
                   <!-- TRANSLATORS: Chart type: pie chart; keep it short -->
                   {{ t('formvox', 'Pie') }}
                 </NcButton>
                 <NcButton
-                  :type="getChartType(question.id) === 'doughnut' ? 'primary' : 'tertiary'"
+                  :variant="getChartType(question.id) === 'doughnut' ? 'primary' : 'tertiary'"
                   @click="setChartType(question.id, 'doughnut')"
                 >
                   <!-- TRANSLATORS: Chart type: doughnut chart; keep it short -->
@@ -200,7 +218,7 @@
                 </p>
                 <NcButton
                   v-if="(question.answerCounts['[file]'] || 0) > 0"
-                  type="secondary"
+                  variant="secondary"
                   @click="downloadAllUploads"
                 >
                   <template #icon>
@@ -249,14 +267,14 @@
             </div>
             <div class="pagination-buttons">
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === 1"
                 @click="currentPage = 1"
               >
                 &laquo;
               </NcButton>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === 1"
                 @click="currentPage--"
               >
@@ -264,14 +282,14 @@
               </NcButton>
               <span class="page-indicator">{{ currentPage }} / {{ totalPages }}</span>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === totalPages"
                 @click="currentPage++"
               >
                 &rsaquo;
               </NcButton>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === totalPages"
                 @click="currentPage = totalPages"
               >
@@ -307,7 +325,7 @@
                 <td class="response-actions">
                   <NcButton
                     v-if="permissions.canDownload"
-                    type="tertiary"
+                    variant="tertiary"
                     :title="t('formvox', 'Export ODT')"
                     @click="exportResponseOdt(response)"
                   >
@@ -317,7 +335,7 @@
                   </NcButton>
                   <NcButton
                     v-if="permissions.canDownload && keepsPdf"
-                    type="tertiary"
+                    variant="tertiary"
                     :title="t('formvox', 'Download PDF')"
                     :aria-label="t('formvox', 'Download PDF')"
                     @click="downloadResponsePdf(response)"
@@ -328,7 +346,7 @@
                   </NcButton>
                   <NcButton
                     v-if="permissions.deleteResponses"
-                    type="error"
+                    variant="error"
                     @click="deleteResponse(response.id)"
                   >
                     <template #icon>
@@ -382,14 +400,14 @@
           <div v-if="totalPages > 1" class="pagination-controls bottom">
             <div class="pagination-buttons">
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === 1"
                 @click="currentPage = 1"
               >
                 &laquo;
               </NcButton>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === 1"
                 @click="currentPage--"
               >
@@ -397,14 +415,14 @@
               </NcButton>
               <span class="page-indicator">{{ currentPage }} / {{ totalPages }}</span>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === totalPages"
                 @click="currentPage++"
               >
                 &rsaquo;
               </NcButton>
               <NcButton
-                type="tertiary"
+                variant="tertiary"
                 :disabled="currentPage === totalPages"
                 @click="currentPage = totalPages"
               >
@@ -439,6 +457,13 @@ import EditIcon from '../components/icons/EditIcon.vue';
 import DeleteIcon from '../components/icons/DeleteIcon.vue';
 import FileIcon from '../components/icons/FileIcon.vue';
 import DownloadIcon from '../components/icons/DownloadIcon.vue';
+// The ⋯ menu takes Material icons only: NcActionButton gives them, and only them, the width that lines its entries up.
+import CsvIcon from 'vue-material-design-icons/FileDelimitedOutline.vue';
+import ExcelIcon from 'vue-material-design-icons/FileExcelOutline.vue';
+import JsonIcon from 'vue-material-design-icons/CodeJson.vue';
+import OdtIcon from 'vue-material-design-icons/FileDocumentOutline.vue';
+import PdfIcon from 'vue-material-design-icons/FilePdfBox.vue';
+import TemplateIcon from 'vue-material-design-icons/FileCogOutline.vue';
 import PieChart from '../components/charts/PieChart.vue';
 import BarChart from '../components/charts/BarChart.vue';
 import DoughnutChart from '../components/charts/DoughnutChart.vue';
@@ -456,6 +481,12 @@ export default {
     DeleteIcon,
     FileIcon,
     DownloadIcon,
+    CsvIcon,
+    ExcelIcon,
+    JsonIcon,
+    OdtIcon,
+    PdfIcon,
+    TemplateIcon,
     PieChart,
     BarChart,
     DoughnutChart,

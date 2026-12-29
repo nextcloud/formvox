@@ -1,0 +1,121 @@
+// Rendered Markdown and block HTML: Nextcloud's reset otherwise drops paragraph spacing, bullets and italics.
+.fv-markdown {
+  // A tint over whatever lies below; on a branded mid tone, towards the text would take the code under 4.5:1.
+  --fv-markdown-code-bg: var(--formvox-code-bg, color-mix(in srgb, currentColor 12%, transparent));
+
+  overflow-wrap: break-word;
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  pre {
+    margin: 0 0 1em;
+  }
+
+  // An HTML block keeps Nextcloud's own headings, so existing banners keep their size.
+  &:not(.fv-markdown--html) {
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+      margin: 1em 0 0.4em;
+      font-weight: 700;
+      line-height: 1.3;
+      color: var(--color-main-text);
+    }
+
+    h1 { font-size: 1.6em; }
+    h2 { font-size: 1.35em; }
+    h3 { font-size: 1.15em; }
+    h4, h5, h6 { font-size: 1em; }
+
+    > :first-child { margin-top: 0; }
+    > :last-child { margin-bottom: 0; }
+  }
+
+  ul,
+  ol {
+    padding-inline-start: 1.5em;
+  }
+
+  ul { list-style: disc; }
+  ol { list-style: decimal; }
+  ul ul { list-style: circle; }
+
+  li { margin: 0.25em 0; }
+
+  li > ul,
+  li > ol {
+    margin: 0.25em 0 0;
+  }
+
+  // Nextcloud greys em out; here it only adds the slant.
+  em {
+    font-style: italic;
+    color: inherit;
+  }
+
+  // A theme or brand colour can be unreadable on the surface below; the text colour never is.
+  a {
+    color: inherit;
+    text-decoration: underline;
+  }
+
+  // The main text, not the muted description colour: the tint would take that under 4.5:1.
+  code,
+  pre {
+    color: var(--color-main-text);
+    background: var(--fv-markdown-code-bg);
+  }
+
+  code {
+    padding: 2px 4px;
+    border-radius: 3px;
+    font-family: monospace;
+  }
+
+  pre {
+    overflow-x: auto;
+    padding: 8px;
+    border-radius: 4px;
+
+    code {
+      padding: 0;
+      color: inherit;
+      background: none;
+    }
+  }
+
+  // In the text colour, so the bar reads as well as the quote itself.
+  blockquote {
+    padding-inline-start: 12px;
+    border-inline-start: 3px solid currentColor;
+  }
+
+  img {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+}
+
+// Block HTML may colour its own text and sits on any page colour, where a tint could cost the text its contrast.
+.fv-markdown--html {
+  code,
+  pre {
+    color: inherit;
+    background: none;
+    // The full text colour: only then does the outline reach 3:1 wherever the text itself reads.
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+
+  pre code { box-shadow: none; }
+
+  > :not(h1, h2, h3, h4, h5, h6) {
+    &:first-child { margin-top: 0; }
+    &:last-child { margin-bottom: 0; }
+  }
+}

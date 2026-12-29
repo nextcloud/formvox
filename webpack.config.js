@@ -1,6 +1,7 @@
 const path = require('path');
 const { VueLoaderPlugin } = require('vue-loader');
 const webpack = require('webpack');
+const MinimizerPlugin = require('minimizer-webpack-plugin');
 
 const isDev = process.env.NODE_ENV === 'development';
 
@@ -22,6 +23,8 @@ module.exports = {
   },
   optimization: {
     splitChunks: false,
+    // Terser, as webpack did before 5.113: its own minifier leaves our bundles about a third larger.
+    minimizer: [new MinimizerPlugin({ minify: MinimizerPlugin.terserMinify, minimizerOptions: { compress: { passes: 2 } } })],
   },
   module: {
     rules: [
@@ -77,6 +80,7 @@ module.exports = {
       __VUE_PROD_DEVTOOLS__: JSON.stringify(isDev),
       __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: JSON.stringify(isDev),
       appName: JSON.stringify('formvox'),
+      appVersion: JSON.stringify(require('./package.json').version),
     }),
   ],
   resolve: {

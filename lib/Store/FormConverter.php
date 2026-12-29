@@ -13,9 +13,10 @@ use OCA\FormVox\Service\FormFileLocator;
 use OCA\FormVox\Service\FormLock;
 use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\FormLockManager;
-use OCA\FormVox\Service\UploadService;
+use OCA\FormVox\Service\SilentFiles;
 use OCP\Files\File;
 use OCP\Files\Folder;
+use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\Lock\LockedException;
 use Psr\Log\LoggerInterface;
@@ -29,6 +30,9 @@ use Psr\Log\LoggerInterface;
  * The files beside the form (uploads, branding, template, kept PDFs) move later, in the background (moveFiles), the
  * same way: the bulk mirrored without the lock, then a short step under it that mirrors what changed since and stamps
  * them moved, from which moment readers and writers go to app data. Until then they stay where they are.
+ *
+ * Tidying the file and clearing what is beside it is housekeeping nobody did: it goes to the storage itself
+ * (SilentFiles), so no one gets an activity, notification, mail or version of it.
  */
 class FormConverter {
 	/** The folders a form file keeps beside it, by the kind they become in app data. */
@@ -51,6 +55,7 @@ class FormConverter {
 		private FormLockManager $lockManager,
 		private FormFileLocator $locator,
 		private LoggerInterface $logger,
+		private SilentFiles $silent,
 	) {
 	}
 
@@ -200,7 +205,8 @@ class FormConverter {
 	/**
 	 * After the stamp: each file still beside the form goes, once app data has it. One that landed beside after the
 	 * stamp, from a writer that chose its folder before it, is brought over first. Run again after a crash or for a
-	 * late arrival, it does only what is left.
+	 * late arrival, it does only what is left. What someone mounted there (a share, an external storage) is not
+	 * FormVox's own: it stays as it is.
 	 */
 	private function clearBeside(File $file, StoredForm $stored): void {
 		$writable = $stored->filesAt === null ? null : $this->writable($file);
@@ -214,10 +220,19 @@ class FormConverter {
 			} catch (NotFoundException) {
 				continue;
 			}
-			if ($from instanceof Folder) {
+			if ($from instanceof Folder && !$this->mountedThere($from, $parent)) {
 				$this->takeOver($from, $this->folders->kind($stored->id, $kind, true), $stored->filesAt);
 			}
 		}
+	}
+
+	/** FormVox makes what is beside a form on the form's own mount; anything on another was mounted there by someone. */
+	private function mountedThere(Node $node, Folder $in): bool {
+		if ($node->getMountPoint()->getMountPoint() === $in->getMountPoint()->getMountPoint()) {
+			return false;
+		}
+		$this->logger->info('FormVox: left ' . $node->getName() . ' in ' . $in->getName() . ' alone: it is mounted there from elsewhere, not FormVox\'s own', ['app' => Application::APP_ID]);
+		return true;
 	}
 
 	/** Under the form's lock: the rows made whole, the secrets stored, the database the form's, in one commit. */
@@ -396,11 +411,14 @@ class FormConverter {
 	/**
 	 * After the stamp: a file beside the form that app data has already, or wrote itself after the stamp, only goes;
 	 * one that landed or changed beside the form after the mirror is brought over first. A file in use stays for the
-	 * next run.
+	 * next run, and so does the folder until the storage holds nothing in it.
 	 */
 	private function takeOver(Folder $from, Folder $to, int $filesAt): void {
 		foreach ($from->getDirectoryListing() as $node) {
 			$name = $node->getName();
+			if ($this->mountedThere($node, $from)) {
+				continue;
+			}
 			try {
 				if ($node instanceof Folder) {
 					$target = $to->nodeExists($name) ? $to->get($name) : $to->newFolder($name);
@@ -420,14 +438,15 @@ class FormConverter {
 					$there?->delete();
 					$this->copy($node, $to);
 				}
-				UploadService::withoutTrash(fn () => $node->delete());
+				$this->silent->delete($node);
 			} catch (NotFoundException|LockedException) {
 				// Gone meanwhile, or being written or read now: what is left waits for the next run.
 				continue;
 			}
 		}
-		if ($from->getDirectoryListing() === []) {
-			UploadService::withoutTrash(fn () => $from->delete());
+		// Files may not list what a storage holds, and removing a folder there removes all it holds.
+		if ($from->getDirectoryListing() === [] && !$this->silent->delete($from)) {
+			$this->logger->info('FormVox: left ' . $from->getName() . ' where it is: the storage still holds something in it or kept it', ['app' => Application::APP_ID]);
 		}
 	}
 
@@ -464,7 +483,7 @@ class FormConverter {
 			// Within what the file held, so a full quota does not keep responses and secrets in the file.
 			$this->lockManager->mutateFormFileWithLock($writable, function (array &$form) use ($stored): void {
 				$form = $stored->formOnly($form);
-			}, stamp: false, counted: true);
+			}, stamp: false, counted: true, silent: true);
 			$this->forms->markTidied($stored->id);
 		} catch (ClientErrorException|FormLockedException $e) {
 			$this->logger->info('FormVox: form ' . $file->getId() . ' is in the database; its file is tidied later: ' . $e->getMessage(), ['app' => Application::APP_ID]);

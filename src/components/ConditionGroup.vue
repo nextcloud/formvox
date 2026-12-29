@@ -70,21 +70,21 @@
       </template>
 
       <div class="condition-actions">
-        <NcButton type="tertiary" @click="convertToGroup('and')">
+        <NcButton variant="tertiary" @click="convertToGroup('and')">
           <template #icon>
             <PlusIcon :size="16" />
           </template>
           <!-- TRANSLATORS: Button that adds a second condition; both must match (logical AND) -->
           {{ t('formvox', 'AND') }}
         </NcButton>
-        <NcButton type="tertiary" @click="convertToGroup('or')">
+        <NcButton variant="tertiary" @click="convertToGroup('or')">
           <template #icon>
             <PlusIcon :size="16" />
           </template>
           <!-- TRANSLATORS: Button that adds a second condition; either may match (logical OR) -->
           {{ t('formvox', 'OR') }}
         </NcButton>
-        <NcButton type="tertiary" @click="$emit('remove')">
+        <NcButton variant="tertiary" @click="$emit('remove')">
           <template #icon>
             <DeleteIcon :size="16" />
           </template>
@@ -99,7 +99,7 @@
           <option value="and">{{ t('formvox', 'ALL of the following') }}</option>
           <option value="or">{{ t('formvox', 'ANY of the following') }}</option>
         </select>
-        <NcButton type="tertiary" @click="$emit('remove')">
+        <NcButton variant="tertiary" @click="$emit('remove')">
           <template #icon>
             <DeleteIcon :size="16" />
           </template>

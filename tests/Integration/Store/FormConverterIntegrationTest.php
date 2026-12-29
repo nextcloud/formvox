@@ -11,6 +11,7 @@ use OCA\FormVox\Service\FormLock;
 use OCA\FormVox\Service\FormLockManager;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\ResponsePersistenceService;
+use OCA\FormVox\Service\SilentFiles;
 use OCA\FormVox\Service\UploadService;
 use OCA\FormVox\Store\FormConverter;
 use OCA\FormVox\Store\FormFolders;
@@ -251,7 +252,7 @@ class FormConverterIntegrationTest extends IntegrationTestCase {
 
 	private function converterWith(FormLock $lock): FormConverter {
 		return new FormConverter(Server::get(FormStore::class), Server::get(\OCA\FormVox\Store\ResponseStore::class), Server::get(\OCA\FormVox\Store\SecretStore::class),
-			Server::get(FormSecrets::class), Server::get(FormFolders::class), $lock, Server::get(FormLockManager::class), Server::get(FormFileLocator::class), Server::get(LoggerInterface::class));
+			Server::get(FormSecrets::class), Server::get(FormFolders::class), $lock, Server::get(FormLockManager::class), Server::get(FormFileLocator::class), Server::get(LoggerInterface::class), Server::get(SilentFiles::class));
 	}
 
 	/** @return list<string> what the ZIP of the form's uploads holds */

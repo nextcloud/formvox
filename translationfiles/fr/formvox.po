@@ -44,6 +44,9 @@ msgstr "{name} (créateur)"
 msgid "{name} (you)"
 msgstr "{name} (vous)"
 
+msgid "{name} added"
+msgstr "Ajouté : {name}"
+
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr "{name} ne peut plus ouvrir ce formulaire et ne reçoit pas de notifications."
 
@@ -70,6 +73,15 @@ msgstr "%d réponses n'ont pas été importées : l'espace de stockage est insuf
 
 msgid "+ Add condition"
 msgstr "+ Ajouter une condition"
+
+msgid "A confirmation will be sent to the email address of your account."
+msgstr "Une confirmation sera envoyée à l'adresse e-mail de votre compte."
+
+msgid "A confirmation will be sent to the email address you enter."
+msgstr "Une confirmation sera envoyée à l'adresse e-mail que vous saisissez."
+
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
+msgstr "Une confirmation sera envoyée à l'adresse e-mail que vous saisissez. Laissez-la vide si vous ne souhaitez pas en recevoir."
 
 msgid "A form can have at most %s questions"
 msgstr "Un formulaire peut contenir au maximum %s questions"
@@ -262,6 +274,9 @@ msgstr "Toutes les réponses supprimées"
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
 msgstr "Autoriser l'IA à ajouter une logique conditionnelle (showIf) aux questions générées"
+
+msgid "Allow loading external images (loosens Content Security Policy)"
+msgstr "Autoriser le chargement d'images externes (assouplit la Content Security Policy)"
 
 msgid "Allow multiple files"
 msgstr "Autoriser les fichiers multiples"
@@ -583,6 +598,12 @@ msgstr "Copié !"
 
 msgid "Copy"
 msgstr "Copier"
+
+msgid "Copy embed code"
+msgstr "Copier le code d'intégration"
+
+msgid "Copy link"
+msgstr "Copier le lien"
 
 msgid "Copy the Application (client) ID and the client secret value below"
 msgstr "Copiez l'ID de l'application (client) et la valeur secrète du client ci-dessous"
@@ -991,6 +1012,9 @@ msgstr "Options d'exportation"
 
 msgid "Export PDFs (ZIP)"
 msgstr "Exporter les PDF (ZIP)"
+
+msgid "External images"
+msgstr "Images externes"
 
 msgid "Extremely likely"
 msgstr "Extrêmement probable"
@@ -1499,6 +1523,9 @@ msgstr "inférieur à"
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr "Laissez FormVox utiliser l'IA intégrée à Nextcloud (TaskProcessing) pour générer des formulaires à partir d'une description ou d'un document téléversé."
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr "Permet aux descriptions de formulaire d'afficher des images hébergées sur d'autres sites web. L'éditeur de formulaire et la page publique du formulaire peuvent alors charger des images depuis n'importe quelle adresse HTTPS. Les images téléversées dans FormVox fonctionnent dans tous les cas."
+
 msgid "Letters and numbers"
 msgstr "Lettres et chiffres"
 
@@ -1628,11 +1655,23 @@ msgstr "Nombre minimal de sélections"
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr "Clé API manquante. Fournissez l'en-tête X-FormVox-API-Key."
 
+msgid "Move down"
+msgstr "Déplacer vers le bas"
+
 msgid "Move to \"{section}\""
 msgstr "Déplacer vers \"{section}\""
 
 msgid "Move to {page}"
-msgstr "Aller à {page}"
+msgstr "Déplacer vers {page}"
+
+msgid "Move to bottom"
+msgstr "Déplacer tout en bas"
+
+msgid "Move to top"
+msgstr "Déplacer tout en haut"
+
+msgid "Move up"
+msgstr "Déplacer vers le haut"
 
 msgid "Multi-line text area for longer responses"
 msgstr "Zone de texte multi-lignes pour des réponses plus longues"
@@ -1804,6 +1843,9 @@ msgstr "Désactivé, aucun PDF n'est créé pour ce formulaire : ni pour l'API, 
 
 msgid "On external servers"
 msgstr "Sur des serveurs externes"
+
+msgid "One answer per account. Who gave which answer stays anonymous."
+msgstr "Une réponse par compte. Qui a donné quelle réponse reste anonyme."
 
 msgid "Only an administrator can do this."
 msgstr "Seul un administrateur peut effectuer cette action."
@@ -2025,7 +2067,7 @@ msgid "Public links are not allowed"
 msgstr "Les liens publics ne sont pas autorisés"
 
 msgid "Purple"
-msgstr "Pourpre"
+msgstr "Violet"
 
 msgid "Question"
 msgstr "Question"
@@ -2135,6 +2177,9 @@ msgstr "Recharger"
 msgid "Remove"
 msgstr "Supprimer"
 
+msgid "Remove {name}"
+msgstr "Retirer {name}"
+
 msgid "Remove file {name}"
 msgstr "Supprimer le fichier {name}"
 
@@ -2188,6 +2233,9 @@ msgstr "Type de répondant"
 
 msgid "Respondent:"
 msgstr "Répondant :"
+
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
+msgstr "Les répondants reçoivent la confirmation à l'adresse qu'ils y saisissent ; s'ils la laissent vide, aucune n'est envoyée."
 
 msgid "Response %s"
 msgstr "Réponse %s"
@@ -2333,6 +2381,9 @@ msgstr "Sélectionner une question …"
 msgid "Select value …"
 msgstr "Sélectionner une valeur …"
 
+msgid "Send another answer"
+msgstr "Envoyer une autre réponse"
+
 msgid "Send report now"
 msgstr "Envoyer le rapport maintenant"
 
@@ -2341,6 +2392,9 @@ msgstr "Envoi en cours …"
 
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
 msgstr "L'envoi du PDF aux répondants anonymes nécessite un cache mémoire partagé (Redis ou Memcached) pour faire respecter ses limites ; il ne peut donc pas être activé."
+
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
+msgstr "Envoyé uniquement si l'administration l'autorise, ou si un répondant connecté saisit l'adresse de son propre compte."
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
 msgstr "Envoyé aux répondants connectés à l'adresse e-mail de leur compte. Les répondants anonymes ne le reçoivent que si l'administration l'autorise."
@@ -3011,6 +3065,9 @@ msgstr "Quels outils de formulaire avez-vous utilisés auparavant ?"
 msgid "Width:"
 msgstr "Largeur :"
 
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
+msgstr "Sans connexion, seul le navigateur se souvient qu'une réponse a été envoyée, et le répondant peut tout de même envoyer une autre réponse. Pour une seule réponse par personne, activez « Connexion requise pour répondre »."
+
 msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
 msgstr "Sans connexion, une répétition est reconnue par le réseau et le navigateur ; des collègues sur un même réseau peuvent apparaître comme une seule personne."
 
@@ -3062,6 +3119,9 @@ msgstr "Vous n'avez pas l'autorisation d'envoyer ce formulaire"
 msgid "You do not have permission to upload files to this form"
 msgstr "Vous n'avez pas l'autorisation de téléverser des fichiers dans ce formulaire"
 
+msgid "You have already filled in this form in this browser."
+msgstr "Vous avez déjà rempli ce formulaire dans ce navigateur."
+
 msgid "You have already submitted a response to this form"
 msgstr "Vous avez déjà répondu à ce formulaire"
 
@@ -3071,14 +3131,8 @@ msgstr "Vous n'avez pas encore de formulaire. Créez-en un d'abord."
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr "Vous avez un accès en lecture seule à ce formulaire. Contactez le propriétaire pour demander des autorisations de modification."
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr "Votre compte n'a pas d'adresse e-mail, aucune confirmation ne peut donc être envoyée."
-
 msgid "Your actual server URL"
 msgstr "L'URL réelle de votre serveur"
-
-msgid "Your confirmation goes to {email}."
-msgstr "Votre confirmation sera envoyée à {email}."
 
 msgid "Your email address"
 msgstr "Votre adresse e-mail"

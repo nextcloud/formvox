@@ -25,6 +25,10 @@ class ResponseOutbox {
 	public const CREATED = 'response.created';
 	public const UPDATED = 'response.updated';
 	public const DELETED = 'response.deleted';
+	/** The outbox table's signed_in: 0 the typed address as anyone's, 1 signed in before the confirmation's target was kept, then the target. */
+	private const SIGNED_IN_COLUMN = [ConfirmationMail::TO_ACCOUNT => 2, ConfirmationMail::TO_TYPED => 3];
+	/** An anonymous form's typed address that was the account's own: kept without signedIn or the account. */
+	private const OWN_COLUMN = 4;
 
 	public function __construct(
 		private IJobList $jobList,
@@ -39,10 +43,12 @@ class ResponseOutbox {
 	 * @return bool whether there is anything to send
 	 */
 	/**
-	 * @param bool $signedIn whether the respondent was signed in: only then the confirmation carries their PDF by default
+	 * @param bool $signedIn the confirmation goes by the respondent's account: a form that records who answered
 	 * @param string|null $account the signed-in respondent's account, whose address the confirmation goes to
+	 * @param string|null $target where their confirmation goes, settled at submit (ConfirmationMail::target()); TO_OWN
+	 *                            only without an account, from a form that stores answers anonymously
 	 */
-	public static function add(array &$form, array $response, array $effects, string $language, string $event = self::CREATED, bool $signedIn = false, ?string $account = null): bool {
+	public static function add(array &$form, array $response, array $effects, string $language, string $event = self::CREATED, bool $signedIn = false, ?string $account = null, ?string $target = null): bool {
 		// An import sets nothing off, so it gets no PDF either: it brings history, not submissions.
 		$submitted = $effects !== [];
 		$effects = array_values(array_intersect($effects, self::effectsFor($form, $event)));
@@ -69,6 +75,11 @@ class ResponseOutbox {
 		}
 		if ($account !== null && $account !== '') {
 			$entry['account'] = $account;
+		}
+		if (!empty($entry['signedIn']) && isset(self::SIGNED_IN_COLUMN[(string)$target])) {
+			$entry['target'] = $target;
+		} elseif (empty($entry['signedIn']) && $target === ConfirmationMail::TO_OWN) {
+			$entry['target'] = $target;
 		}
 		if (!is_array($form[self::KEY] ?? null)) {
 			$form[self::KEY] = [];
@@ -117,6 +128,30 @@ class ResponseOutbox {
 			}
 		}
 		return $ids;
+	}
+
+	/** The entry's signedIn and target as the outbox table's signed_in holds them. */
+	public static function signedInColumn(array $entry): int {
+		if (empty($entry['signedIn'])) {
+			return ($entry['target'] ?? null) === ConfirmationMail::TO_OWN ? self::OWN_COLUMN : 0;
+		}
+		return self::SIGNED_IN_COLUMN[(string)($entry['target'] ?? '')] ?? 1;
+	}
+
+	/** signedIn and target back from the outbox table's signed_in. */
+	public static function withSignedInColumn(array $entry, int $column): array {
+		if ($column === self::OWN_COLUMN) {
+			$entry['target'] = ConfirmationMail::TO_OWN;
+			return $entry;
+		}
+		if ($column > 0) {
+			$entry['signedIn'] = true;
+		}
+		$target = array_search($column, self::SIGNED_IN_COLUMN, true);
+		if ($target !== false) {
+			$entry['target'] = $target;
+		}
+		return $entry;
 	}
 
 	/** Whether anything still waits for this response. */

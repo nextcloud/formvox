@@ -16,8 +16,9 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The confirmation a respondent asked for (#103), sent from a background job in the language they filled the form in
- * (7a, 3a-4); a mail server that fails is tried again, nothing to send is done. A signed-in respondent is written to
- * at their account's address, an anonymous one at the address they typed.
+ * (7a, 3a-4); a mail server that fails is tried again, nothing to send is done. A signed-in respondent of a form that
+ * records who answered is written to at their account's address; anyone else, and one whose account has none, at the
+ * address they typed.
  */
 class ConfirmationMailTest extends TestCase {
 	private IMailer $mailer;
@@ -27,7 +28,9 @@ class ConfirmationMailTest extends TestCase {
 	private ?\OCA\FormVox\Pdf\PdfMailPolicy $policy = null;
 	private ?\OCA\FormVox\Tests\Unit\Support\Fake\Redis $cache = null;
 	/** @var array<string, string> the accounts there are, with their addresses ('' for none) */
-	private array $accounts = ['bob' => 'bob@school.example'];
+	private array $accounts = ['bob' => 'bob@school.example', 'carol' => '', 'dan' => 'dan at school'];
+	/** @var list<string> what was logged as info */
+	private array $logged = [];
 
 	/** The real rule: signed-in respondents get the PDF; anonymous ones where the administrator allowed it, within limits. */
 	private function policy(bool $anonymousAllowed = false): \OCA\FormVox\Pdf\PdfMailPolicy {
@@ -69,7 +72,11 @@ class ConfirmationMailTest extends TestCase {
 			$user->method('getEMailAddress')->willReturn($this->accounts[$uid] === '' ? null : $this->accounts[$uid]);
 			return $user;
 		});
-		return new ConfirmationMail($this->mailer, $factory, $this->createMock(LoggerInterface::class), $this->policy ?? $this->policy(), $users);
+		$logger = $this->createMock(LoggerInterface::class);
+		$logger->method('info')->willReturnCallback(function (string $message): void {
+			$this->logged[] = $message;
+		});
+		return new ConfirmationMail($this->mailer, $factory, $logger, $this->policy ?? $this->policy(), $users);
 	}
 
 	private function form(array $settings = ['sendConfirmationEmail' => true]): array {
@@ -170,23 +177,255 @@ class ConfirmationMailTest extends TestCase {
 		$this->assertTrue($this->mail()->send(['title' => 'S', 'settings' => ['sendConfirmationEmail' => true], 'questions' => [['id' => 'q1', 'type' => 'text']]], [], 'nl', null, 'bob', 7));
 	}
 
-	/** @return array<string, array{string}> */
-	public static function accountsWithoutAnAddress(): array {
-		return ['no address on the account' => ['carol'], 'no such account' => ['nobody'], 'signed in, account not known' => ['']];
+	/** An account without an address: the address they typed, without the PDF by default, as for an anonymous respondent. */
+	public function testASignedInRespondentWithoutAnAccountAddressGetsItAtTheTypedOne(): void {
+		$this->message->expects($this->once())->method('setTo')->with(['typed@elsewhere.example']);
+		$this->mailer->expects($this->never())->method('createAttachment');
+		$this->mailer->expects($this->once())->method('send')->willReturn([]);
+
+		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => ' typed@elsewhere.example '], 'nl', fn () => '%PDF-1.7', 'carol', 7));
+	}
+
+	/** An account address that is not a valid e-mail address counts as none, as the form page counts it: the typed one, as anonymous. */
+	public function testASignedInRespondentWhoseAccountAddressIsRefusedGetsItAtTheTypedOne(): void {
+		$this->message->expects($this->once())->method('setTo')->with(['typed@elsewhere.example']);
+		$this->mailer->expects($this->never())->method('createAttachment');
+		$this->mailer->expects($this->once())->method('send')->willReturn([]);
+
+		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => 'typed@elsewhere.example'], 'nl', fn () => '%PDF-1.7', 'dan', 7));
+	}
+
+	/** The typed address is not checked: where the administrator allows it, the PDF goes within the anonymous limits. */
+	public function testATypedAddressOfASignedInRespondentGetsThePdfWithinTheAnonymousLimits(): void {
+		$this->policy = $this->policy(true);
+		$attached = 0;
+		$this->mailer->method('createAttachment')->willReturnCallback(function () use (&$attached) {
+			$attached++;
+			return $this->createMock(\OCP\Mail\IAttachment::class);
+		});
+		$this->mailer->method('send')->willReturn([]);
+		$mail = $this->mail();
+		$form = $this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]);
+
+		for ($i = 0; $i < 5; $i++) {
+			$this->assertTrue($mail->send($form, ['q1' => 'typed@elsewhere.example'], 'nl', fn () => '%PDF-1.7', 'carol', 7));
+		}
+		$this->assertSame(\OCA\FormVox\Pdf\PdfMailPolicy::PER_ADDRESS_PER_DAY, $attached, 'then the email goes without it');
+
+		$attached = 0;
+		for ($i = 0; $i < 5; $i++) {
+			$this->assertTrue($mail->send($form, ['q1' => 'typed@elsewhere.example'], 'nl', fn () => '%PDF-1.7', 'bob', 7));
+		}
+		$this->assertSame(5, $attached, 'the account\'s own address counts against no limit');
+	}
+
+	/** A failed try to a typed address gives its place back, as for an anonymous respondent. */
+	public function testAFailedTryToTheTypedAddressOfASignedInRespondentGivesItsPlaceBack(): void {
+		$this->policy = $this->policy(true);
+		$this->mailer->method('createAttachment')->willReturn($this->createMock(\OCP\Mail\IAttachment::class));
+		$this->mailer->method('send')->willReturn(['typed@elsewhere.example']);
+
+		$this->assertFalse($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => 'typed@elsewhere.example'], 'nl', fn () => '%PDF-1.7', 'carol', 7));
+
+		$this->assertSame(0, (int)$this->cache->get('form/7'));
+		$this->assertSame(0, (int)$this->cache->get('address/' . hash('sha256', 'typed@elsewhere.example')));
+	}
+
+	/** @return array<string, array{array}> */
+	public static function noValidTypedAddress(): array {
+		return ['left empty' => [['q1' => '']], 'not an address' => [['q1' => 'not an address']], 'not answered' => [[]]];
 	}
 
 	/**
-	 * Nothing goes to a typed address for a signed-in respondent: without an address on their account, no confirmation
-	 * and no PDF.
+	 * Neither on the account nor in the form: no confirmation, logged as such.
 	 *
-	 * @dataProvider accountsWithoutAnAddress
+	 * @dataProvider noValidTypedAddress
 	 */
-	public function testASignedInRespondentWithoutAnAccountAddressGetsNothing(string $account): void {
-		$this->accounts['carol'] = '';
+	public function testASignedInRespondentWithoutAnyValidAddressGetsNothing(array $answers): void {
+		$this->mailer->expects($this->never())->method('send');
+
+		$this->assertTrue($this->mail()->send($this->form(), $answers, 'nl', null, 'carol', 7), 'done: nothing to try again');
+		$this->assertSame(['FormVox: no confirmation email of form 7: the signed-in respondent has no valid email address on their account or in the form'], $this->logged);
+	}
+
+	/** @return array<string, array{string}> */
+	public static function accountsNotKnown(): array {
+		return ['no such account' => ['nobody'], 'signed in, account not known' => ['']];
+	}
+
+	/**
+	 * An account Nextcloud does not know, deleted since or never named, may have had an address: nothing goes to a typed one.
+	 *
+	 * @dataProvider accountsNotKnown
+	 */
+	public function testASignedInRespondentWhoseAccountIsNotKnownGetsNothing(string $account): void {
 		$this->mailer->expects($this->never())->method('send');
 		$this->mailer->expects($this->never())->method('createAttachment');
 
 		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => 'typed@elsewhere.example'], 'nl', fn () => '%PDF-1.7', $account, 7), 'done: nothing to try again');
+		$this->assertSame(['FormVox: no confirmation email of form 7: the signed-in respondent\'s account is not known'], $this->logged);
+	}
+
+	/** @return array<string, array{array, array, string, string}> the form's questions, the answers, the account's address, where it goes */
+	public static function targets(): array {
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$generated = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$hidden = ['showIf' => ['questionId' => 'q1', 'operator' => 'equals', 'value' => 'show']] + $own;
+		$account = 'account';
+		$typed = 'typed';
+		return [
+			'kept as it was put there' => [[$own], ['own' => 'bob@school.example'], 'bob@school.example', $account],
+			'kept, in another case and with spaces' => [[$own], ['own' => ' Bob@School.EXAMPLE '], 'bob@school.example', $account],
+			'emptied' => [[$own], ['own' => ''], 'bob@school.example', $account],
+			'left out' => [[$own], [], 'bob@school.example', $account],
+			'changed' => [[$own], ['own' => 'bob@home.example'], 'bob@school.example', $typed],
+			'changed in a long-text question' => [[['type' => 'textarea'] + $own], ['own' => 'bob@home.example'], 'bob@school.example', $typed],
+			'changed where a condition hides the question: not kept' => [[['id' => 'q1', 'type' => 'text'], $hidden], ['q1' => 'no', 'own' => 'bob@home.example'], 'bob@school.example', $account],
+			'changed where the condition shows it' => [[['id' => 'q1', 'type' => 'text'], $hidden], ['q1' => 'show', 'own' => 'bob@home.example'], 'bob@school.example', $typed],
+			'only the generated question, sent anyway' => [[$generated], ['g1' => 'bob@home.example'], 'bob@school.example', $account],
+			'no question for an address' => [[['id' => 'q1', 'type' => 'text']], ['q1' => 'bob@home.example'], 'bob@school.example', $account],
+			'no address on the account' => [[$own], ['own' => 'bob@home.example'], '', $typed],
+			'no address on the account, none typed' => [[$own], [], '', $typed],
+			'no address on the account, the generated question' => [[$generated], ['g1' => 'bob@home.example'], '', $typed],
+		];
+	}
+
+	/** As a form file's outbox keeps them, so an email queued there is read the same later. */
+	public function testTheTargetsAsKept(): void {
+		$this->assertSame(['account', 'typed', 'own'], [ConfirmationMail::TO_ACCOUNT, ConfirmationMail::TO_TYPED, ConfirmationMail::TO_OWN]);
+	}
+
+	/**
+	 * Settled at submit where the form records who answered: the account's address, also when the respondent kept it in
+	 * the form's own e-mail question or emptied it; another one they gave there, or one typed by an account without an
+	 * address, is a typed address.
+	 *
+	 * @dataProvider targets
+	 */
+	public function testWhereASignedInRespondentsConfirmationGoes(array $questions, array $answers, string $accountAddress, string $target): void {
+		$form = ['settings' => ['anonymous' => false, 'sendConfirmationEmail' => true], 'questions' => $questions];
+
+		$this->assertSame($target, ConfirmationMail::target($form, $answers, $accountAddress));
+	}
+
+	/** @return array<string, array{array, array, array, string, string}> settings, questions, answers, the account's address, where it goes */
+	public static function anonymousTargets(): array {
+		$own = ['id' => 'own', 'type' => 'text', 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$generated = ['id' => 'g1', 'type' => 'text', 'required' => true, 'autoGenerated' => true, 'useAsRespondentEmail' => true, 'validation' => ['type' => 'email']];
+		$open = ['sendConfirmationEmail' => true];
+		return [
+			'the generated field, their own address' => [$open, [$generated], ['g1' => 'bob@school.example'], 'bob@school.example', 'own'],
+			'their own address in another case, with spaces' => [$open, [$generated], ['g1' => ' Bob@School.EXAMPLE '], 'bob@school.example', 'own'],
+			'the generated field, another address' => [$open, [$generated], ['g1' => 'bob@home.example'], 'bob@school.example', 'typed'],
+			'the generated field left empty: never the account' => [$open, [$generated], ['g1' => ''], 'bob@school.example', 'typed'],
+			'left out: never the account' => [$open, [$generated], [], 'bob@school.example', 'typed'],
+			'the form\'s own question, their own address' => [$open, [$own], ['own' => 'bob@school.example'], 'bob@school.example', 'own'],
+			'the form\'s own question, another address' => [$open, [$own], ['own' => 'bob@home.example'], 'bob@school.example', 'typed'],
+			'the form\'s own question left empty' => [$open, [$own], ['own' => ''], 'bob@school.example', 'typed'],
+			'no address on the account' => [$open, [$generated], ['g1' => 'bob@school.example'], '', 'typed'],
+			'no question for an address' => [$open, [['id' => 'q1', 'type' => 'text']], ['q1' => 'bob@school.example'], 'bob@school.example', 'typed'],
+			'not an answer' => [$open, [$generated], ['g1' => ['bob@school.example']], 'bob@school.example', 'typed'],
+			'login required' => [$open + ['require_login' => true], [$generated], ['g1' => 'bob@school.example'], 'bob@school.example', 'own'],
+			'login required, another address' => [$open + ['require_login' => true], [$generated], ['g1' => 'bob@home.example'], 'bob@school.example', 'typed'],
+			'login required, left empty' => [$open + ['require_login' => true], [$own], [], 'bob@school.example', 'typed'],
+			'restricted' => [$open + ['allowed_groups' => ['staff']], [$own], ['own' => 'bob@school.example'], 'bob@school.example', 'own'],
+			'anonymous switched on' => [$open + ['anonymous' => true], [$own], ['own' => 'bob@home.example'], 'bob@school.example', 'typed'],
+		];
+	}
+
+	/**
+	 * A form that stores answers anonymously never sends to the account: always the typed address, which is the
+	 * account's own (the PDF as to the account) only where the respondent typed exactly that.
+	 *
+	 * @dataProvider anonymousTargets
+	 */
+	public function testOnAnAnonymousFormTheConfirmationGoesOnlyToTheTypedAddress(array $settings, array $questions, array $answers, string $accountAddress, string $target): void {
+		$this->assertSame($target, ConfirmationMail::target(['settings' => $settings, 'questions' => $questions], $answers, $accountAddress));
+	}
+
+	/** Their own address typed on an anonymous form: there, with the PDF as to the account, without looking the account up. */
+	public function testSettledOnTheirOwnAddressItGoesThereWithThePdf(): void {
+		$this->accounts = [];
+		$this->message->expects($this->once())->method('setTo')->with(['Bob@School.example']);
+		$this->mailer->expects($this->once())->method('createAttachment')->willReturn($this->createMock(\OCP\Mail\IAttachment::class));
+		$this->mailer->expects($this->once())->method('send')->willReturn([]);
+
+		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => ' Bob@School.example '], 'nl', fn () => '%PDF-1.7', null, 7, 'response.pdf', 'own'));
+	}
+
+	/** Their own address counts against no PDF limit, as the account's would not; another typed one does. */
+	public function testTheirOwnAddressTypedCountsAgainstNoPdfLimit(): void {
+		$this->policy = $this->policy(true);
+		$attached = 0;
+		$this->mailer->method('createAttachment')->willReturnCallback(function () use (&$attached) {
+			$attached++;
+			return $this->createMock(\OCP\Mail\IAttachment::class);
+		});
+		$this->mailer->method('send')->willReturn([]);
+		$mail = $this->mail();
+		$form = $this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]);
+
+		for ($i = 0; $i < 5; $i++) {
+			$this->assertTrue($mail->send($form, ['q1' => 'bob@school.example'], 'nl', fn () => '%PDF-1.7', null, 7, 'response.pdf', 'own'));
+		}
+		$this->assertSame(5, $attached);
+		$this->assertSame(0, (int)$this->cache->get('address/' . hash('sha256', 'bob@school.example')));
+
+		$attached = 0;
+		for ($i = 0; $i < 5; $i++) {
+			$this->assertTrue($mail->send($form, ['q1' => 'bob@school.example'], 'nl', fn () => '%PDF-1.7', null, 7));
+		}
+		$this->assertSame(\OCA\FormVox\Pdf\PdfMailPolicy::PER_ADDRESS_PER_DAY, $attached, 'as anyone typing it');
+	}
+
+	/** Their own address settled, then nothing valid in the form: nothing, never the account's. */
+	public function testSettledOnTheirOwnAddressThatIsNoneNothingGoes(): void {
+		$this->mailer->expects($this->never())->method('send');
+
+		$this->assertTrue($this->mail()->send($this->form(), ['q1' => ''], 'nl', null, null, 7, 'response.pdf', 'own'));
+		$this->assertTrue($this->mail()->send($this->form(), ['q1' => 'not an address'], 'nl', null, 'bob', 7, 'response.pdf', 'own'));
+	}
+
+	/** Settled on the account: its address now, with the PDF, also where the address in the form was another one. */
+	public function testSettledOnTheAccountItGoesToTheAccountsAddressNow(): void {
+		$this->accounts['bob'] = 'bob@new-school.example';
+		$this->message->expects($this->once())->method('setTo')->with(['bob@new-school.example']);
+		$this->mailer->expects($this->once())->method('createAttachment')->willReturn($this->createMock(\OCP\Mail\IAttachment::class));
+		$this->mailer->expects($this->once())->method('send')->willReturn([]);
+
+		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => 'bob@school.example'], 'nl', fn () => '%PDF-1.7', 'bob', 7, 'response.pdf', 'account'));
+	}
+
+	/** Settled on the account, whose address is gone since: nothing, never the address typed in the form. */
+	public function testSettledOnTheAccountWithoutAnAddressNowNothingGoes(): void {
+		$this->mailer->expects($this->never())->method('send');
+
+		$this->assertTrue($this->mail()->send($this->form(), ['q1' => 'typed@elsewhere.example'], 'nl', null, 'carol', 7, 'response.pdf', 'account'), 'done: nothing to try again');
+		$this->assertSame(['FormVox: no confirmation email of form 7: the signed-in respondent\'s account has no valid email address'], $this->logged);
+	}
+
+	/** Settled on the typed address: there, without the PDF by default, also where the account has an address (since). */
+	public function testSettledOnTheTypedAddressItGoesThereAsAnAnonymousOneWould(): void {
+		$this->message->expects($this->once())->method('setTo')->with(['typed@elsewhere.example']);
+		$this->mailer->expects($this->never())->method('createAttachment');
+		$this->mailer->expects($this->once())->method('send')->willReturn([]);
+
+		$this->assertTrue($this->mail()->send($this->form(['sendConfirmationEmail' => true, 'confirmationEmailPdf' => true, 'keepResponsePdf' => true]), ['q1' => ' typed@elsewhere.example '], 'nl', fn () => '%PDF-1.7', 'bob', 7, 'response.pdf', 'typed'));
+	}
+
+	/** Settled on the typed address, which is none: nothing, never the account's. */
+	public function testSettledOnATypedAddressThatIsNoneNothingGoes(): void {
+		$this->mailer->expects($this->never())->method('send');
+
+		$this->assertTrue($this->mail()->send($this->form(), ['q1' => 'not an address'], 'nl', null, 'bob', 7, 'response.pdf', 'typed'));
+		$this->assertSame(['FormVox: no confirmation email of form 7: the signed-in respondent typed no valid email address in the form'], $this->logged);
+	}
+
+	/** An account Nextcloud no longer knows gets nothing, wherever it was settled. */
+	public function testSettledOrNotAnAccountNotKnownGetsNothing(): void {
+		$this->mailer->expects($this->never())->method('send');
+
+		$this->assertTrue($this->mail()->send($this->form(), ['q1' => 'typed@elsewhere.example'], 'nl', null, 'nobody', 7, 'response.pdf', 'typed'));
 	}
 
 	/** An anonymous respondent gets the email at the address they typed, without the PDF: that address is never checked. */

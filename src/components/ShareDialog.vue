@@ -13,7 +13,7 @@
 
       <div class="share-link-section">
         <!-- TRANSLATORS: Heading: the public link people use to fill in the form -->
-        <h3>{{ t('formvox', 'Response link') }}</h3>
+        <h3 :id="ids.linkHeading">{{ t('formvox', 'Response link') }}</h3>
 
         <div v-if="shareLink" class="share-link-display">
           <input
@@ -22,8 +22,10 @@
             :value="shareLink"
             readonly
             class="link-input"
+            :aria-labelledby="ids.linkHeading"
           >
-          <NcButton @click="copyLink">
+          <!-- TRANSLATORS: Accessible name of the Copy button next to the response link; keep the word you use for "Copy" -->
+          <NcButton :aria-label="!copied ? t('formvox', 'Copy link') : t('formvox', 'Copied!')" @click="copyLink">
             <template #icon>
               <CopyIcon :size="20" />
             </template>
@@ -34,7 +36,7 @@
         <!-- QR Code -->
         <div v-if="shareLink" class="qr-code-section">
           <canvas ref="qrCanvas" class="qr-canvas" />
-          <NcButton type="tertiary" @click="downloadQr">
+          <NcButton variant="tertiary" @click="downloadQr">
             <template #icon>
               <DownloadIcon :size="20" />
             </template>
@@ -45,7 +47,7 @@
         <div v-else class="create-link">
           <p v-if="canShare">{{ t('formvox', 'No link yet. Create one to start collecting responses.') }}</p>
           <p v-else>{{ t('formvox', 'You do not have permission to create a response link.') }}</p>
-          <NcButton type="primary" :disabled="creatingLink || !canShare" @click="createShareLink">
+          <NcButton variant="primary" :disabled="creatingLink || !canShare" @click="createShareLink">
             {{ creatingLink ? t('formvox', 'Creating …') : t('formvox', 'Create response link') }}
           </NcButton>
         </div>
@@ -73,8 +75,9 @@
           >
             {{ t('formvox', 'Allow multiple submissions') }}
           </NcCheckboxRadioSwitch>
-          <p v-if="responseSettings.allowAnonymous && !responseSettings.allowMultiple && !responseSettings.requireLogin && !accessRestrictions.enabled" class="hint">
-            {{ t('formvox', 'Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person.') }}
+          <p v-if="responseSettings.allowAnonymous && !responseSettings.allowMultiple && !responseSettings.requireLogin && !restricted" class="hint">
+            <!-- TRANSLATORS: Hint under "Allow multiple submissions" when it is off on an anonymous form without login; "Require login to respond" is the switch below it -->
+            {{ t('formvox', 'Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond.') }}
           </p>
 
           <NcCheckboxRadioSwitch
@@ -87,6 +90,10 @@
           <p v-if="!responseSettings.allowAnonymous" class="hint">
             {{ t('formvox', 'Responses carry the respondent\'s name, so respondents always sign in.') }}
           </p>
+          <p v-else-if="!responseSettings.allowMultiple && (responseSettings.requireLogin || restricted)" class="hint">
+            <!-- TRANSLATORS: Hint under "Require login to respond" on an anonymous form that takes one answer each and where respondents sign in -->
+            {{ t('formvox', 'One answer per account. Who gave which answer stays anonymous.') }}
+          </p>
 
           <!-- Confirmation email to respondent (#103) -->
           <NcCheckboxRadioSwitch
@@ -96,15 +103,20 @@
             {{ t('formvox', 'Email confirmation to respondent') }}
           </NcCheckboxRadioSwitch>
           <div v-if="responseSettings.sendConfirmationEmail" class="confirmation-email-fields">
-            <small class="hint">{{ t('formvox', 'An email question is added to your form automatically.') }} {{ t('formvox', 'Signed-in respondents receive it at their account\'s e-mail address. Others receive it at the address they enter in the question marked as their e-mail.') }}</small>
+            <small class="hint">
+              {{ t('formvox', 'An email question is added to your form automatically.') }}
+              <template v-if="confirmsAtAccount">{{ t('formvox', 'Signed-in respondents receive it at their account\'s e-mail address. Others receive it at the address they enter in the question marked as their e-mail.') }}</template>
+              <!-- TRANSLATORS: Hint under "Email confirmation to respondent" on a form that collects anonymously; "it" is the email question just added -->
+              <template v-else>{{ t('formvox', 'Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent.') }}</template>
+            </small>
             <NcTextField
               :model-value="responseSettings.confirmationEmailSubject"
-              :placeholder="t('formvox', 'Subject (optional, default uses form title)')"
+              :label="t('formvox', 'Subject (optional, default uses form title)')"
               @update:model-value="updateResponseSetting('confirmationEmailSubject', $event)"
             />
             <NcTextArea
               :model-value="responseSettings.confirmationEmailBody"
-              :placeholder="t('formvox', 'Body (optional, default thanks the respondent)')"
+              :label="t('formvox', 'Body (optional, default thanks the respondent)')"
               :rows="3"
               @update:model-value="updateResponseSetting('confirmationEmailBody', $event)"
             />
@@ -119,7 +131,11 @@
               <!-- TRANSLATORS: Hint under the disabled "Attach a PDF of the response" option; "Keep a PDF of every response" is the switch below it -->
               {{ t('formvox', 'To attach it, first turn on "Keep a PDF of every response" below.') }}
             </small>
-            <small v-else-if="responseSettings.confirmationEmailPdf" class="hint">{{ t('formvox', 'Sent to signed-in respondents at their account\'s e-mail address. Anonymous respondents get it only where the administrator allows it.') }}</small>
+            <small v-else-if="responseSettings.confirmationEmailPdf && confirmsAtAccount" class="hint">{{ t('formvox', 'Sent to signed-in respondents at their account\'s e-mail address. Anonymous respondents get it only where the administrator allows it.') }}</small>
+            <small v-else-if="responseSettings.confirmationEmailPdf" class="hint">
+              <!-- TRANSLATORS: Hint under "Attach a PDF of the response" on a form that collects anonymously -->
+              {{ t('formvox', 'Sent only where the administrator allows it, or when a signed-in respondent enters their own account\'s address.') }}
+            </small>
           </div>
 
           <NcCheckboxRadioSwitch
@@ -139,18 +155,25 @@
           </p>
 
           <div class="notify-recipients">
-            <span class="section-label">{{ t('formvox', 'Notify on new responses') }}</span>
-            <div class="chips">
+            <span :id="ids.notifyLabel" class="section-label focus-anchor" tabindex="-1" @click="dropCaret">{{ t('formvox', 'Notify on new responses') }}</span>
+            <div class="chips" role="list" :aria-labelledby="ids.notifyLabel" tabindex="-1">
               <div
                 v-for="r in notifyRecipients"
                 :key="r.type + '-' + r.id"
                 class="chip"
                 :class="{ 'chip--inactive': isCreatorChip(r) && creatorWarning }"
+                role="listitem"
               >
                 <AccountIcon v-if="r.type === 'user'" :size="14" />
                 <AccountGroupIcon v-else :size="14" />
                 <span>{{ recipientLabel(r) }}</span>
-                <button type="button" class="remove-btn" @click="removeNotifyRecipient(r)">×</button>
+                <button
+                  type="button"
+                  class="remove-btn"
+                  :aria-label="removeLabel(recipientLabel(r))"
+                  @pointerdown="notePointer"
+                  @click="removeKeepingFocus($event, () => removeNotifyRecipient(r))"
+                >×</button>
               </div>
             </div>
             <p v-if="creatorWarning && notifyRecipients.some(isCreatorChip)" class="hint creator-warning">
@@ -161,27 +184,57 @@
                 v-model="notifySearchTerm"
                 :label="t('formvox', 'Search accounts and groups')"
                 :placeholder="t('formvox', 'Type to search …')"
+                role="combobox"
+                aria-autocomplete="list"
+                autocomplete="off"
+                :aria-expanded="notifyCombo.expanded ? 'true' : 'false'"
+                :aria-controls="notifyCombo.expanded ? notifyCombo.listboxId : undefined"
+                :aria-activedescendant="notifyCombo.activeId"
+                :aria-describedby="ids.notifyLabel"
                 @input="searchNotifySharees"
+                @keydown="notifyCombo.onKeydown"
+                @focus="notifyCombo.onFocus"
+                @blur="notifyCombo.onBlur"
               />
             </div>
-            <div v-if="notifySearchResults.users.length || notifySearchResults.groups.length" class="search-results">
-              <div
-                v-for="user in notifySearchResults.users"
-                :key="'notify-user-' + user.id"
-                class="result-item"
-                @click="addNotifyRecipient({ type: 'user', id: user.id, displayName: user.displayName })"
-              >
-                <AccountIcon :size="16" />
-                <span>{{ user.displayName }}</span>
+            <div
+              v-if="notifyCombo.expanded"
+              :id="notifyCombo.listboxId"
+              class="search-results"
+              role="listbox"
+              :aria-label="t('formvox', 'Search accounts and groups')"
+              tabindex="-1"
+              @mousedown.prevent
+            >
+              <div v-if="notifySearchResults.users.length" role="group" :aria-label="t('formvox', 'Accounts')">
+                <div
+                  v-for="(user, i) in notifySearchResults.users"
+                  :id="notifyCombo.optionId(i)"
+                  :key="'notify-user-' + user.id"
+                  class="result-item"
+                  :class="{ 'result-item--active': notifyCombo.active === i }"
+                  role="option"
+                  :aria-selected="notifyCombo.active === i ? 'true' : 'false'"
+                  @click="addNotifyRecipient({ type: 'user', id: user.id, displayName: user.displayName })"
+                >
+                  <AccountIcon :size="16" />
+                  <span>{{ user.displayName }}</span>
+                </div>
               </div>
-              <div
-                v-for="group in notifySearchResults.groups"
-                :key="'notify-group-' + group.id"
-                class="result-item"
-                @click="addNotifyRecipient({ type: 'group', id: group.id, displayName: group.displayName })"
-              >
-                <AccountGroupIcon :size="16" />
-                <span>{{ group.displayName }}</span>
+              <div v-if="notifySearchResults.groups.length" role="group" :aria-label="t('formvox', 'Groups')">
+                <div
+                  v-for="(group, i) in notifySearchResults.groups"
+                  :id="notifyCombo.optionId(notifySearchResults.users.length + i)"
+                  :key="'notify-group-' + group.id"
+                  class="result-item"
+                  :class="{ 'result-item--active': notifyCombo.active === notifySearchResults.users.length + i }"
+                  role="option"
+                  :aria-selected="notifyCombo.active === notifySearchResults.users.length + i ? 'true' : 'false'"
+                  @click="addNotifyRecipient({ type: 'group', id: group.id, displayName: group.displayName })"
+                >
+                  <AccountGroupIcon :size="16" />
+                  <span>{{ group.displayName }}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -196,8 +249,9 @@
           <div v-if="responseSettings.limitResponses" class="response-limit-settings">
             <div class="limit-input-row">
               <!-- TRANSLATORS: Label of the response limit -->
-              <label>{{ t('formvox', 'Maximum responses:') }}</label>
+              <label :for="ids.maxResponses">{{ t('formvox', 'Maximum responses:') }}</label>
               <input
+                :id="ids.maxResponses"
                 type="number"
                 v-model.number="responseSettings.maxResponses"
                 min="1"
@@ -207,9 +261,11 @@
               >
             </div>
             <div class="limit-input-row">
-              <label>{{ t('formvox', 'Message when full:') }}</label>
+              <label :for="ids.limitMessage">{{ t('formvox', 'Message when full:') }}</label>
               <NcTextField
+                :id="ids.limitMessage"
                 v-model="responseSettings.limitMessage"
+                label-outside
                 :placeholder="t('formvox', 'This form has reached its response limit')"
                 @update:model-value="saveResponseLimit"
               />
@@ -247,7 +303,7 @@
             <p>{{ t('formvox', 'Copy this generated password now; it will not be shown again.') }}</p>
             <div class="generated-password__value">
               <code>{{ generatedPassword }}</code>
-              <NcButton type="tertiary" @click="copyGeneratedPassword">
+              <NcButton variant="tertiary" @click="copyGeneratedPassword">
                 <template #icon>
                   <CopyIcon :size="18" />
                 </template>
@@ -263,7 +319,7 @@
               type="password"
               :placeholder="t('formvox', 'Enter new password')"
             />
-            <NcButton type="primary" @click="savePassword">
+            <NcButton variant="primary" @click="savePassword">
               {{ t('formvox', 'Save') }}
             </NcButton>
           </div>
@@ -321,7 +377,7 @@
           </NcCheckboxRadioSwitch>
 
           <div v-if="accessRestrictions.enabled" class="access-restrictions">
-            <p class="restriction-note">
+            <p :id="ids.accessNote" class="restriction-note focus-anchor" tabindex="-1" @click="dropCaret">
               {{ t('formvox', 'Only selected accounts and group members can access this form. They will need to log in.') }}
             </p>
 
@@ -330,18 +386,40 @@
                 v-model="searchTerm"
                 :label="t('formvox', 'Search accounts and groups')"
                 :placeholder="t('formvox', 'Type to search …')"
+                role="combobox"
+                aria-autocomplete="list"
+                autocomplete="off"
+                :aria-expanded="accessCombo.expanded ? 'true' : 'false'"
+                :aria-controls="accessCombo.expanded ? accessCombo.listboxId : undefined"
+                :aria-activedescendant="accessCombo.activeId"
+                :aria-describedby="ids.accessNote"
                 @input="searchSharees"
+                @keydown="accessCombo.onKeydown"
+                @focus="accessCombo.onFocus"
+                @blur="accessCombo.onBlur"
               />
             </div>
 
-            <div v-if="searchResults.users.length || searchResults.groups.length" class="search-results">
-              <div v-if="searchResults.users.length" class="result-section">
+            <div
+              v-if="accessCombo.expanded"
+              :id="accessCombo.listboxId"
+              class="search-results"
+              role="listbox"
+              :aria-label="t('formvox', 'Search accounts and groups')"
+              tabindex="-1"
+              @mousedown.prevent
+            >
+              <div v-if="searchResults.users.length" class="result-section" role="group" :aria-labelledby="`${ids.access}-accounts`">
                 <!-- TRANSLATORS: Heading above the accounts found by a search -->
-                <span class="section-label">{{ t('formvox', 'Accounts') }}</span>
+                <span :id="`${ids.access}-accounts`" class="section-label" role="presentation">{{ t('formvox', 'Accounts') }}</span>
                 <div
-                  v-for="user in searchResults.users"
+                  v-for="(user, i) in searchResults.users"
+                  :id="accessCombo.optionId(i)"
                   :key="'user-' + user.id"
                   class="result-item"
+                  :class="{ 'result-item--active': accessCombo.active === i }"
+                  role="option"
+                  :aria-selected="accessCombo.active === i ? 'true' : 'false'"
                   @click="addUser(user)"
                 >
                   <AccountIcon :size="16" />
@@ -349,13 +427,17 @@
                 </div>
               </div>
 
-              <div v-if="searchResults.groups.length" class="result-section">
+              <div v-if="searchResults.groups.length" class="result-section" role="group" :aria-labelledby="`${ids.access}-groups`">
                 <!-- TRANSLATORS: Heading above the groups found by a search -->
-                <span class="section-label">{{ t('formvox', 'Groups') }}</span>
+                <span :id="`${ids.access}-groups`" class="section-label" role="presentation">{{ t('formvox', 'Groups') }}</span>
                 <div
-                  v-for="group in searchResults.groups"
+                  v-for="(group, i) in searchResults.groups"
+                  :id="accessCombo.optionId(searchResults.users.length + i)"
                   :key="'group-' + group.id"
                   class="result-item"
+                  :class="{ 'result-item--active': accessCombo.active === searchResults.users.length + i }"
+                  role="option"
+                  :aria-selected="accessCombo.active === searchResults.users.length + i ? 'true' : 'false'"
                   @click="addGroup(group)"
                 >
                   <AccountGroupIcon :size="16" />
@@ -366,32 +448,46 @@
 
             <div v-if="accessRestrictions.users.length" class="selected-items">
               <!-- TRANSLATORS: Heading above the accounts that may fill in the form -->
-              <span class="section-label">{{ t('formvox', 'Allowed accounts') }}</span>
-              <div class="chips">
+              <span :id="`${ids.access}-allowed-users`" class="section-label">{{ t('formvox', 'Allowed accounts') }}</span>
+              <div class="chips" role="list" :aria-labelledby="`${ids.access}-allowed-users`" tabindex="-1">
                 <div
                   v-for="user in accessRestrictions.users"
                   :key="'selected-user-' + user.id"
                   class="chip"
+                  role="listitem"
                 >
                   <AccountIcon :size="14" />
                   <span>{{ user.displayName }}</span>
-                  <button type="button" class="remove-btn" @click="removeUser(user.id)">×</button>
+                  <button
+                    type="button"
+                    class="remove-btn"
+                    :aria-label="removeLabel(user.displayName || user.id)"
+                    @pointerdown="notePointer"
+                    @click="removeKeepingFocus($event, () => removeUser(user.id))"
+                  >×</button>
                 </div>
               </div>
             </div>
 
             <div v-if="accessRestrictions.groups.length" class="selected-items">
               <!-- TRANSLATORS: Heading above the groups that may fill in the form -->
-              <span class="section-label">{{ t('formvox', 'Allowed groups') }}</span>
-              <div class="chips">
+              <span :id="`${ids.access}-allowed-groups`" class="section-label">{{ t('formvox', 'Allowed groups') }}</span>
+              <div class="chips" role="list" :aria-labelledby="`${ids.access}-allowed-groups`" tabindex="-1">
                 <div
                   v-for="group in accessRestrictions.groups"
                   :key="'selected-group-' + group.id"
                   class="chip"
+                  role="listitem"
                 >
                   <AccountGroupIcon :size="14" />
                   <span>{{ group.displayName }}</span>
-                  <button type="button" class="remove-btn" @click="removeGroup(group.id)">×</button>
+                  <button
+                    type="button"
+                    class="remove-btn"
+                    :aria-label="removeLabel(group.displayName || group.id)"
+                    @pointerdown="notePointer"
+                    @click="removeKeepingFocus($event, () => removeGroup(group.id))"
+                  >×</button>
                 </div>
               </div>
             </div>
@@ -400,10 +496,10 @@
           </fieldset>
 
           <fieldset v-if="canShare" class="delete-link-section">
-            <NcButton type="tertiary" @click="replaceShareLink">
+            <NcButton variant="tertiary" @click="replaceShareLink">
               {{ t('formvox', 'Replace with a new link') }}
             </NcButton>
-            <NcButton type="tertiary" @click="deleteShareLink">
+            <NcButton variant="tertiary" @click="deleteShareLink">
               {{ t('formvox', 'Delete response link') }}
             </NcButton>
           </fieldset>
@@ -412,7 +508,12 @@
 
       <!-- Advanced Section (collapsible) -->
       <div v-if="shareLink" class="collapsible-section">
-        <button type="button" class="section-toggle" @click="showAdvanced = !showAdvanced">
+        <button
+          type="button"
+          class="section-toggle"
+          :aria-expanded="showAdvanced ? 'true' : 'false'"
+          @click="showAdvanced = !showAdvanced"
+        >
           <CogIcon :size="18" />
           <!-- TRANSLATORS: Heading of a collapsed section with more settings -->
           <span>{{ t('formvox', 'Advanced') }}</span>
@@ -449,8 +550,9 @@
             </div>
 
             <div class="embed-code-container">
-              <code class="embed-code">{{ embedCode }}</code>
-              <NcButton type="tertiary" @click="copyEmbedCode">
+              <code class="embed-code">{{ embedCode() }}</code>
+              <!-- TRANSLATORS: Accessible name of the Copy button next to the embed code; keep the word you use for "Copy" -->
+              <NcButton variant="tertiary" :aria-label="!embedCopied ? t('formvox', 'Copy embed code') : t('formvox', 'Copied!')" @click="copyEmbedCode">
                 <template #icon>
                   <CopyIcon :size="20" />
                 </template>
@@ -479,14 +581,16 @@
               <!-- TRANSLATORS: %n is the number of responses -->
               {{ n('formvox', '%n response collected', '%n responses collected', responseCount) }}
             </p>
-            <NcButton type="error" :disabled="!canEditSettings" @click="confirmDeleteResponses">
+            <NcButton variant="error" :disabled="!canEditSettings" @click="confirmDeleteResponses">
               {{ t('formvox', 'Delete all responses') }}
             </NcButton>
           </div>
         </div>
       </div>
 
-      <div class="actions">
+      <p class="share-status" role="status">{{ announcement }}</p>
+
+      <div class="share-dialog__actions">
         <NcButton @click="$emit('close')">
           {{ t('formvox', 'Done') }}
         </NcButton>
@@ -497,7 +601,10 @@
 
 <script>
 import { t, n } from '@/utils/l10n';
-import { ref, reactive, computed, watch, onMounted, nextTick } from 'vue';
+import { isGeneratedEmail } from '@/utils/respondentEmail';
+import { confirmsToAccount } from '@/utils/formLogic';
+import { ref, reactive, computed, watch, onMounted, nextTick, useId } from 'vue';
+import { useComboboxList } from '@/composables/useComboboxList';
 import { v4 as uuidv4 } from 'uuid';
 import QRCode from 'qrcode';
 import {
@@ -573,6 +680,31 @@ export default {
   },
   emits: ['close', 'responsesDeleted'],
   setup(props, { emit }) {
+    const uid = `formvox-share-${useId()}`;
+    const ids = {
+      linkHeading: `${uid}-link-heading`,
+      notifyLabel: `${uid}-notify-label`,
+      access: `${uid}-access`,
+      accessNote: `${uid}-access-note`,
+      maxResponses: `${uid}-max-responses`,
+      limitMessage: `${uid}-limit-message`,
+    };
+    // Vue escapes what it binds; @nextcloud/l10n's own escaping would read O'Brien as O&#39;Brien.
+    const RAW = { escape: false, sanitize: false };
+
+    // Read out by a screen reader; emptied first so the same text twice is still heard.
+    const announcement = ref('');
+    const announce = (text) => {
+      announcement.value = '';
+      nextTick(() => {
+        announcement.value = text;
+      });
+    };
+    // TRANSLATORS: Read out by a screen reader after an account or group is added in the share dialog; {name} is the account or group
+    const announceAdded = (name) => announce(t('formvox', '{name} added', { name }, undefined, RAW));
+    // TRANSLATORS: Accessible name of the × on an account or group chosen in the share dialog; {name} is the account or group
+    const removeLabel = (name) => t('formvox', 'Remove {name}', { name }, undefined, RAW);
+
     const shareLink = ref(null);
     const shareToken = ref(null);
     const copied = ref(false);
@@ -719,12 +851,12 @@ export default {
       const name = r.displayName || r.id;
       if (isCreatorChip(r)) {
         return r.id === currentUserId
-          ? t('formvox', '{name} (creator, you)', { name })
-          : t('formvox', '{name} (creator)', { name });
+          ? t('formvox', '{name} (creator, you)', { name }, undefined, RAW)
+          : t('formvox', '{name} (creator)', { name }, undefined, RAW);
       }
       if (r.type === 'user' && r.id === currentUserId) {
         // TRANSLATORS: {name} is the name of the person looking at the dialog
-        return t('formvox', '{name} (you)', { name });
+        return t('formvox', '{name} (you)', { name }, undefined, RAW);
       }
       return name;
     };
@@ -763,12 +895,19 @@ export default {
       keepResponsePdf: props.form.settings?.keepResponsePdf ?? false,
     });
 
+    // The page's and server's rule on the switches as they stand, so the hints follow a toggle at once.
+    const confirmsAtAccount = computed(() => confirmsToAccount({
+      settings: { sendConfirmationEmail: responseSettings.sendConfirmationEmail, anonymous: responseSettings.allowAnonymous },
+    }));
+
     // Access restrictions state
     const accessRestrictions = reactive({
       enabled: false,
       users: [],
       groups: [],
     });
+    // As the server decides (FormLogic::isRestricted): accounts or groups chosen, not just the switch on.
+    const restricted = computed(() => accessRestrictions.users.length > 0 || accessRestrictions.groups.length > 0);
     const searchTerm = ref('');
     const searchResults = reactive({ users: [], groups: [] });
     let searchTimeout = null;
@@ -1144,6 +1283,7 @@ export default {
       searchTerm.value = '';
       searchResults.users = [];
       searchResults.groups = [];
+      announceAdded(user.displayName || user.id);
     };
 
     const addGroup = (group) => {
@@ -1154,6 +1294,59 @@ export default {
       searchTerm.value = '';
       searchResults.users = [];
       searchResults.groups = [];
+      announceAdded(group.displayName || group.id);
+    };
+
+    const accessCombo = reactive(useComboboxList({
+      id: `${uid}-access-search`,
+      options: computed(() => [
+        ...searchResults.users.map(item => ({ type: 'user', item })),
+        ...searchResults.groups.map(item => ({ type: 'group', item })),
+      ]),
+      term: searchTerm,
+      choose: (option) => (option.type === 'user' ? addUser(option.item) : addGroup(option.item)),
+    }));
+
+    // Only the pointerdown tells a tap for sure: WebKit's click after one says mouse.
+    let pressedWith = '';
+    const notePointer = (event) => {
+      pressedWith = event.pointerType;
+    };
+
+    // Firefox starts Tab from a click's caret, not from the focused anchor, and from inside one it leaves the dialog.
+    const dropCaret = () => {
+      const selection = document.getSelection();
+      if (selection?.isCollapsed) {
+        selection.removeAllRanges();
+      }
+    };
+
+    // The removed chip takes its focused button along; keep the keyboard here instead of at the dialog top.
+    const removeKeepingFocus = (event, remove) => {
+      const button = event.currentTarget;
+      const section = button.closest('.notify-recipients, .access-restrictions');
+      const byKeyboard = document.activeElement === button && button.matches(':focus-visible');
+      const pointer = pressedWith || event.pointerType;
+      pressedWith = '';
+      const buttons = [...section.querySelectorAll('.remove-btn')];
+      const index = buttons.indexOf(button);
+      const list = button.closest('[role="list"]');
+      let target;
+      if (byKeyboard) {
+        target = buttons[index + 1] || buttons[index - 1] || section.querySelector('.search-field input');
+      } else if (pointer === 'touch' || pointer === 'pen') {
+        // A tap stays out of text fields, or a phone opens its keyboard on every ×.
+        target = list.querySelectorAll('[role="listitem"]').length > 1 ? list : section.querySelector('.focus-anchor');
+      } else {
+        target = section.querySelector('.search-field input');
+      }
+      // Off the button before it goes, or focus-trap sends the focus to the link field and scrolls up.
+      target?.focus({ preventScroll: true });
+      remove();
+      if (byKeyboard) {
+        // Scroll only as far as the shifted chips pushed the keyboard's target out of view.
+        nextTick(() => target?.scrollIntoView({ block: 'nearest' }));
+      }
     };
 
     const removeUser = (userId) => {
@@ -1221,7 +1414,18 @@ export default {
       notifySearchTerm.value = '';
       notifySearchResults.users = [];
       notifySearchResults.groups = [];
+      announceAdded(recipientLabel(recipient));
     };
+
+    const notifyCombo = reactive(useComboboxList({
+      id: `${uid}-notify-search`,
+      options: computed(() => [
+        ...notifySearchResults.users.map(u => ({ type: 'user', id: u.id, displayName: u.displayName })),
+        ...notifySearchResults.groups.map(g => ({ type: 'group', id: g.id, displayName: g.displayName })),
+      ]),
+      term: notifySearchTerm,
+      choose: addNotifyRecipient,
+    }));
 
     const removeNotifyRecipient = (recipient) => {
       const idx = notifyRecipients.findIndex(r => r.type === recipient.type && r.id === recipient.id);
@@ -1310,11 +1514,15 @@ export default {
     // question if any responses were already captured against it and only clear
     // the flag, so those email answers keep a matching column (#103, #143); it
     // is deleted only when the form has no responses yet and nothing can be
-    // orphaned.
+    // orphaned. Enabling again flags such a kept question rather than adding one.
     const toggleConfirmationEmail = async (enabled) => {
       responseSettings.sendConfirmationEmail = !!enabled;
       try {
         const questions = Array.isArray(props.form.questions) ? [...props.form.questions] : [];
+        // Changed as copies, so a save that fails leaves the form as it was.
+        const flag = (question, on) => {
+          questions[questions.indexOf(question)] = { ...question, useAsRespondentEmail: on };
+        };
         const existing = questions.find(q => q.useAsRespondentEmail);
         // On a multi-page form the respond view renders strictly from each
         // page's question-id list, so the auto-generated question must be
@@ -1326,7 +1534,8 @@ export default {
           : null;
 
         if (enabled) {
-          if (!existing) {
+          const kept = existing || questions.find(isGeneratedEmail);
+          if (!kept) {
             const newQuestion = {
               id: 'q' + uuidv4().split('-')[0],
               type: 'text',
@@ -1351,7 +1560,7 @@ export default {
               pages[pages.length - 1].questions.push(newQuestion.id);
             }
           } else {
-            existing.useAsRespondentEmail = true;
+            flag(kept, true);
           }
         } else if (existing) {
           // On disable, deleting the auto-generated email question would orphan
@@ -1375,7 +1584,7 @@ export default {
               }
             }
           } else {
-            existing.useAsRespondentEmail = false;
+            flag(existing, false);
           }
         }
 
@@ -1474,6 +1683,8 @@ export default {
       removeGroup,
       updateResponseSetting,
       toggleConfirmationEmail,
+      confirmsAtAccount,
+      restricted,
       toggleResponseLimit,
       saveResponseLimit,
       notifySearchTerm,
@@ -1486,6 +1697,14 @@ export default {
       searchNotifySharees,
       addNotifyRecipient,
       removeNotifyRecipient,
+      ids,
+      announcement,
+      notifyCombo,
+      accessCombo,
+      removeKeepingFocus,
+      notePointer,
+      dropCaret,
+      removeLabel,
       t,
       n,
     };
@@ -1494,6 +1713,12 @@ export default {
 </script>
 
 <style scoped lang="scss">
+// The ring NcButton and Nextcloud's own fields show; core styles leave plain inputs only a white shadow.
+@mixin focus-ring {
+  outline: 2px solid var(--color-main-text);
+  box-shadow: 0 0 0 4px var(--color-main-background);
+}
+
 .expiration-fields {
   display: flex;
   gap: 12px;
@@ -1506,7 +1731,8 @@ export default {
 
 .share-dialog {
   padding: 20px;
-  min-width: 450px;
+  // Holds the screen-reader status, which would otherwise stretch NcModal's outer scroller.
+  position: relative;
 
   h2 {
     margin: 0 0 8px;
@@ -1562,6 +1788,10 @@ export default {
       border-radius: var(--border-radius);
       background: var(--color-background-hover);
       font-size: 14px;
+
+      &:focus-visible {
+        @include focus-ring;
+      }
     }
   }
 
@@ -1666,6 +1896,10 @@ export default {
       border: 1px solid var(--color-border);
       border-radius: var(--border-radius);
       font-size: 14px;
+    }
+
+    input:focus-visible {
+      @include focus-ring;
     }
   }
 }
@@ -1786,7 +2020,19 @@ export default {
   }
 }
 
-.actions {
+// Only for screen readers.
+.share-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.share-dialog__actions {
   display: flex;
   justify-content: flex-end;
   padding-top: 20px;
@@ -1816,6 +2062,10 @@ export default {
       border: 1px solid var(--color-border);
       border-radius: var(--border-radius);
       font-size: 14px;
+
+      &:focus-visible {
+        @include focus-ring;
+      }
     }
 
     :deep(.input-field) {
@@ -1878,6 +2128,13 @@ export default {
 
     &:hover {
       background: var(--color-background-hover);
+    }
+
+    // The arrow keys' result; the real focus stays in the search field.
+    &--active {
+      background: var(--color-background-hover);
+      outline: 2px solid var(--color-main-text);
+      outline-offset: -2px;
     }
   }
 
@@ -2003,6 +2260,13 @@ export default {
 
     &:hover {
       background: var(--color-background-hover);
+    }
+
+    // The arrow keys' result; the real focus stays in the search field.
+    &--active {
+      background: var(--color-background-hover);
+      outline: 2px solid var(--color-main-text);
+      outline-offset: -2px;
     }
   }
 }

@@ -74,8 +74,9 @@ const defaultBranding = () => ({
       },
     ],
   },
+  // The Nextcloud preset, as the page builder defines it.
   globalStyles: {
-    primaryColor: '#0082c9',
+    primaryColor: '#00679e',
     backgroundColor: '#ffffff',
     fontFamily: 'default',
   },
@@ -181,7 +182,7 @@ export default {
   padding: 16px 24px;
   background: var(--color-primary-element-light);
   border-radius: var(--border-radius-large);
-  color: var(--color-primary);
+  color: var(--color-primary-element-light-text);
 }
 
 .modal-actions {

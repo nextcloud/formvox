@@ -75,7 +75,8 @@ class IndexService {
 	}
 
 	/**
-	 * Check if a fingerprint already exists
+	 * Whether an anonymous respondent's account key answered before (ResponseStore::index); an older file's index also
+	 * lists network fingerprints, which no account key ever matches.
 	 */
 	public function hasFingerprint(array $form, string $fingerprint): bool {
 		return isset($form['_index']['fingerprints'][$fingerprint]);

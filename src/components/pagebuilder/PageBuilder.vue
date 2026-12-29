@@ -56,16 +56,16 @@
           <!-- TRANSLATORS: Label: the main color of buttons and accents -->
           <label>{{ t('formvox', 'Primary color') }}</label>
           <div class="color-input">
-            <input v-model="globalStyles.primaryColor" type="color" @change="saveStyles" />
-            <input v-model="globalStyles.primaryColor" type="text" @change="saveStyles" />
+            <input :value="swatch('primaryColor')" type="color" @input="globalStyles.primaryColor = $event.target.value" @change="saveStyles" />
+            <input v-model="globalStyles.primaryColor" type="text" :placeholder="t('formvox', 'Default')" @change="saveStyles" />
           </div>
         </div>
         <div class="style-field">
           <!-- TRANSLATORS: Label -->
           <label>{{ t('formvox', 'Background color') }}</label>
           <div class="color-input">
-            <input v-model="globalStyles.backgroundColor" type="color" @change="saveStyles" />
-            <input v-model="globalStyles.backgroundColor" type="text" @change="saveStyles" />
+            <input :value="swatch('backgroundColor')" type="color" @input="globalStyles.backgroundColor = $event.target.value" @change="saveStyles" />
+            <input v-model="globalStyles.backgroundColor" type="text" :placeholder="t('formvox', 'Default')" @change="saveStyles" />
           </div>
         </div>
       </div>
@@ -78,6 +78,7 @@
               v-model="currentBlocks"
               item-key="id"
               handle=".block-handle"
+              :set-data="noDragText"
               @end="onDragEnd"
             >
               <template #item="{ element }">
@@ -86,6 +87,14 @@
                   :class="{ selected: selectedBlockId === element.id }"
                   @click="selectBlock(element.id)"
                 >
+                  <!-- Lies over the block for the keyboard; the mouse goes through it to the block, as before. -->
+                  <button
+                    type="button"
+                    class="block-select"
+                    :aria-label="blockLabel(element.type)"
+                    :aria-pressed="selectedBlockId === element.id ? 'true' : 'false'"
+                    @click.stop="selectBlock(element.id)"
+                  />
                   <div class="block-handle">
                     <DragIcon :size="16" />
                   </div>
@@ -93,13 +102,13 @@
                     <BlockRenderer
                       :block="element"
                       :edit-mode="true"
-                      :global-styles="globalStyles"
+                      :global-styles="listBlockStyles"
                       @update="updateBlock"
                       @upload-image="uploadBlockImage"
                     />
                   </div>
                   <div class="block-actions">
-                    <NcButton type="tertiary" @click.stop="deleteBlock(element.id)">
+                    <NcButton variant="tertiary" :aria-label="t('formvox', 'Delete')" @click.stop="deleteBlock(element.id)">
                       <template #icon>
                         <DeleteIcon :size="16" />
                       </template>
@@ -447,22 +456,22 @@
     <div class="builder-preview">
       <!-- TRANSLATORS: Noun: heading of the preview, and a button that shows it -->
       <h3>{{ t('formvox', 'Preview') }}</h3>
-      <div class="preview-container" :style="previewStyles">
+      <div class="preview-container" :class="{ branded: '--formvox-text-primary' in previewStyles }" :style="previewStyles">
         <div v-for="block in layout.header" :key="block.id" class="preview-block">
-          <BlockRenderer :block="block" :edit-mode="true" :global-styles="globalStyles" />
+          <BlockRenderer :block="block" :edit-mode="true" :global-styles="previewBlockStyles" />
         </div>
         <div class="preview-form-placeholder">
           <div class="form-title">{{ t('formvox', 'Form title') }}</div>
           <!-- TRANSLATORS: Example text in the preview -->
           <div class="form-question">{{ t('formvox', 'Sample question') }}</div>
           <div class="form-input"></div>
-          <div class="form-button" :style="{ backgroundColor: globalStyles.primaryColor }">
+          <div class="form-button">
             <!-- TRANSLATORS: Verb: button that sends the answers of a form -->
             {{ t('formvox', 'Submit') }}
           </div>
         </div>
         <div v-for="block in layout.footer" :key="block.id" class="preview-block">
-          <BlockRenderer :block="block" :edit-mode="true" :global-styles="globalStyles" />
+          <BlockRenderer :block="block" :edit-mode="true" :global-styles="previewBlockStyles" />
         </div>
       </div>
     </div>
@@ -475,7 +484,7 @@
 </template>
 
 <script>
-import { ref, reactive, computed, watch } from 'vue';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
 import {
   NcButton,
   NcActions,
@@ -489,7 +498,10 @@ import { generateUrl } from '@nextcloud/router';
 import axios from '@nextcloud/axios';
 import { showError, showSuccess } from '@nextcloud/dialogs';
 import { t } from '@/utils/l10n';
+import { blockStyles, brandingTokens, isHexColour, parseHex } from '@/utils/contrast';
+import { readThemeColours } from '@/utils/themeColours';
 import { v4 as uuidv4 } from 'uuid';
+import { noDragText } from '@/utils/dragText';
 import draggable from 'vuedraggable';
 import BlockRenderer from './BlockRenderer.vue';
 import PlusIcon from '../icons/PlusIcon.vue';
@@ -629,9 +641,11 @@ export default {
 
     // Theme presets
     const themePresets = [
-      { id: 'nextcloud', name: 'Nextcloud', primaryColor: '#0082c9', backgroundColor: '#ffffff' },
+      // Nextcloud's own primary element colour, on which white text reads.
+      { id: 'nextcloud', name: 'Nextcloud', primaryColor: '#00679e', backgroundColor: '#ffffff' },
+      // Nextcloud's own primary colour in its dark theme.
       // TRANSLATORS: Name of a color theme for a form page; Nextcloud is the product name
-      { id: 'nextcloud-dark', name: t('formvox', 'Nextcloud dark'), primaryColor: '#0082c9', backgroundColor: '#171717' },
+      { id: 'nextcloud-dark', name: t('formvox', 'Nextcloud dark'), primaryColor: '#0091f2', backgroundColor: '#171717' },
       // TRANSLATORS: Name of a color theme for a form page
       { id: 'ocean', name: t('formvox', 'Ocean'), primaryColor: '#006494', backgroundColor: '#e8f4f8' },
       // TRANSLATORS: Name of a color theme for a form page
@@ -657,9 +671,26 @@ export default {
       return currentBlocks.value.find(b => b.id === selectedBlockId.value);
     });
 
-    const previewStyles = computed(() => ({
-      backgroundColor: globalStyles.backgroundColor,
-    }));
+    // An empty colour follows the Nextcloud theme, so its swatch shows that colour instead of black.
+    const themeColours = { primaryColor: '--color-primary-element', backgroundColor: '--color-main-background' };
+    const swatch = (key) => {
+      const colour = isHexColour(globalStyles[key])
+        ? globalStyles[key]
+        : getComputedStyle(document.body).getPropertyValue(themeColours[key]).trim();
+      const rgb = parseHex(colour);
+      // A colour input only takes #rrggbb.
+      return rgb ? '#' + rgb.map((c) => c.toString(16).padStart(2, '0')).join('') : '#000000';
+    };
+
+    // The same tokens and block colours the public page draws, so the preview is what visitors see.
+    const theme = ref({ accent: null, text: null, surfaces: [], page: null });
+    onMounted(() => {
+      theme.value = readThemeColours();
+    });
+    const previewStyles = computed(() => brandingTokens(globalStyles, theme.value));
+    const previewBlockStyles = computed(() => blockStyles(globalStyles, previewStyles.value, theme.value, false));
+    // The block list draws on the editor's own card, so own colours are checked against that.
+    const listBlockStyles = computed(() => blockStyles(globalStyles, {}, { ...theme.value, page: theme.value.surfaces[0] ?? null }, false));
 
     // Emit branding update for embedded mode
     const emitBrandingUpdate = () => {
@@ -757,6 +788,8 @@ export default {
       selectedBlockId.value = blockId;
     };
 
+    const blockLabel = (type) => blockTypes.find(b => b.type === type)?.label || type;
+
     const updateBlock = (updatedBlock) => {
       const index = currentBlocks.value.findIndex(b => b.id === updatedBlock.id);
       if (index !== -1) {
@@ -846,6 +879,7 @@ export default {
     };
 
     return {
+      noDragText,
       layout,
       globalStyles,
       saving,
@@ -860,12 +894,16 @@ export default {
       currentBlocks,
       selectedBlock,
       previewStyles,
+      previewBlockStyles,
+      listBlockStyles,
+      swatch,
       saveLayout,
       saveStyles,
       debouncedSave,
       addBlock,
       deleteBlock,
       selectBlock,
+      blockLabel,
       updateBlock,
       updateBlockAlignment,
       onDragEnd,
@@ -918,16 +956,12 @@ export default {
       align-items: center;
       gap: 6px;
       background: var(--color-primary-element-light);
-      color: var(--color-primary);
+      color: var(--color-primary-element-light-text);
 
-      &:hover {
-        background: var(--color-primary-element);
-        color: white;
-      }
-
+      &:hover,
       &.active {
-        background: var(--color-primary);
-        color: white;
+        background: var(--color-primary-element);
+        color: var(--color-primary-element-text);
       }
     }
   }
@@ -952,8 +986,8 @@ export default {
       gap: 8px;
       align-items: center;
 
-      input[type="color"] { width: 40px; height: 40px; padding: 2px; border: 1px solid var(--color-border); border-radius: var(--border-radius); cursor: pointer; }
-      input[type="text"] { width: 100px; padding: 8px; border: 1px solid var(--color-border); border-radius: var(--border-radius); font-family: monospace; }
+      input[type="color"] { width: 40px; height: 40px; padding: 2px; border: 1px solid var(--color-border-maxcontrast); border-radius: var(--border-radius); cursor: pointer; }
+      input[type="text"] { width: 100px; padding: 8px; border: 1px solid var(--color-border-maxcontrast); border-radius: var(--border-radius); font-family: monospace; }
     }
 
     .theme-presets {
@@ -979,7 +1013,7 @@ export default {
         }
 
         &.active {
-          border-color: var(--color-primary);
+          border-color: var(--color-primary-element);
           box-shadow: 0 0 0 2px var(--color-primary-element-light);
         }
 
@@ -991,7 +1025,7 @@ export default {
             width: 24px;
             height: 24px;
             border-radius: 50%;
-            border: 1px solid var(--color-border);
+            border: 1px solid var(--color-border-maxcontrast);
           }
         }
 
@@ -1019,6 +1053,7 @@ export default {
 }
 
 .block-item {
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;
@@ -1032,10 +1067,29 @@ export default {
   &:hover { border-color: var(--color-border-dark); }
   &.selected { border-color: var(--color-primary); }
 
+  .block-select {
+    position: absolute;
+    inset: -2px;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+    border: none;
+    border-radius: inherit;
+    pointer-events: none;
+
+    &:focus-visible {
+      outline: 2px solid var(--color-main-text);
+      outline-offset: 2px;
+    }
+  }
+
   .block-handle { cursor: grab; padding: 4px; color: var(--color-text-maxcontrast); }
   .block-content { flex: 1; min-width: 0; }
   .block-actions { opacity: 0; transition: opacity 0.2s; }
-  &:hover .block-actions { opacity: 1; }
+  // Shown to the keyboard too, else Delete takes the focus unseen.
+  &:hover .block-actions,
+  &:has(:focus-visible) .block-actions { opacity: 1; }
 }
 
 .empty-zone {
@@ -1070,7 +1124,7 @@ export default {
       width: 40px;
       height: 40px;
       padding: 2px;
-      border: 1px solid var(--color-border);
+      border: 1px solid var(--color-border-maxcontrast);
       border-radius: var(--border-radius);
       cursor: pointer;
     }
@@ -1078,7 +1132,7 @@ export default {
     input[type="text"] {
       width: 100px;
       padding: 8px;
-      border: 1px solid var(--color-border);
+      border: 1px solid var(--color-border-maxcontrast);
       border-radius: var(--border-radius);
       font-family: monospace;
     }
@@ -1112,7 +1166,7 @@ export default {
       cursor: pointer;
 
       &:hover { background: var(--color-background-hover); }
-      &.active { background: var(--color-primary); color: white; border-color: var(--color-primary); }
+      &.active { background: var(--color-primary-element); color: var(--color-primary-element-text); border-color: var(--color-primary-element); }
     }
   }
 
@@ -1129,22 +1183,45 @@ export default {
 .builder-preview {
   h3 { margin: 0 0 12px; font-size: 16px; }
 
+  // The public page's theme tokens (css/public.css); a branding sets its own inline (previewStyles).
   .preview-container {
+    --formvox-page-bg: var(--color-background-dark, var(--color-main-background));
+    --formvox-page-text: var(--color-main-text);
+    --formvox-bg-primary: var(--color-main-background);
+    --formvox-text-primary: var(--color-main-text);
+    --formvox-text-secondary: var(--color-text-maxcontrast);
+    --formvox-accent: var(--color-primary-element);
+    --formvox-accent-text: var(--color-primary-element-text);
     padding: 24px;
-    border: 1px solid var(--color-border);
     border-radius: var(--border-radius-large);
+    background: var(--formvox-page-bg);
+    color: var(--formvox-page-text);
+  }
+
+  // Header and footer blocks sit on the page and read the Nextcloud text colours, as on the public page.
+  .preview-block {
+    --color-main-text: var(--formvox-page-text);
+    --color-text-maxcontrast: var(--formvox-page-text);
+  }
+
+  // As on the public page, a branded card's accent drawn by the blocks is the ink.
+  .preview-container.branded .preview-block {
+    --color-primary-element: var(--formvox-accent-ink, var(--formvox-accent));
+    --color-primary-element-text: var(--formvox-accent-ink-text, var(--formvox-accent-text));
   }
 
   .preview-form-placeholder {
-    padding: 20px 0;
-    border-top: 1px dashed var(--color-border);
-    border-bottom: 1px dashed var(--color-border);
+    padding: 20px;
     margin: 16px 0;
+    border-radius: 12px;
+    background: var(--formvox-bg-primary);
+    color: var(--formvox-text-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 
     .form-title { font-size: 20px; font-weight: 600; margin-bottom: 16px; }
     .form-question { font-weight: 500; margin-bottom: 8px; }
-    .form-input { height: 40px; border: 1px solid var(--color-border); border-radius: var(--border-radius); margin-bottom: 16px; }
-    .form-button { display: inline-block; padding: 10px 24px; color: white; border-radius: var(--border-radius-large); font-weight: 500; }
+    .form-input { height: 40px; border: 2px solid var(--formvox-text-secondary); border-radius: 8px; margin-bottom: 16px; }
+    .form-button { display: inline-block; padding: 10px 24px; background: var(--formvox-accent); color: var(--formvox-accent-text); border-radius: var(--border-radius-large); font-weight: 500; }
   }
 }
 
@@ -1153,8 +1230,8 @@ export default {
   bottom: 20px;
   right: 20px;
   padding: 12px 20px;
-  background: var(--color-primary);
-  color: white;
+  background: var(--color-primary-element);
+  color: var(--color-primary-element-text);
   border-radius: var(--border-radius-large);
   font-weight: 500;
 }

@@ -10,6 +10,7 @@ use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Security\LinkPasswordPolicy;
 use OCA\FormVox\Security\RequireFormPermission;
 use OCA\FormVox\Service\BrandingService;
+use OCA\FormVox\Service\ExternalImagesPolicy;
 use OCA\FormVox\Service\FormAccessService;
 use OCA\FormVox\Service\FormRepository;
 use OCA\FormVox\Service\IntegrationStatus;
@@ -35,6 +36,7 @@ class PageController extends Controller {
 		private FormSanitizer $sanitizer,
 		private LinkPasswordPolicy $linkPasswords,
 		private IntegrationStatus $integrations,
+		private ExternalImagesPolicy $externalImagesPolicy,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -65,13 +67,17 @@ class PageController extends Controller {
 	public function editor(int $fileId): TemplateResponse {
 		$this->provideFormState($fileId);
 		$this->initialState->provideInitialState('adminBranding', $this->brandingService->getBranding());
+		// The Markdown editor offers its image button only where the form's pages may show outside images.
+		$this->initialState->provideInitialState('externalImages', $this->externalImagesPolicy->isEnabled());
 
 		Util::addScript(Application::APP_ID, 'formvox-editor');
 		Util::addStyle(Application::APP_ID, 'editor');
 
-		return new TemplateResponse(Application::APP_ID, 'editor', [
+		$response = new TemplateResponse(Application::APP_ID, 'editor', [
 			'appId' => Application::APP_ID,
 		]);
+		$this->externalImagesPolicy->applyTo($response);
+		return $response;
 	}
 
 	/**

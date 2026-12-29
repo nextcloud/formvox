@@ -1,7 +1,7 @@
 <template>
   <div class="respond-container">
     <!-- Skip link -->
-    <a v-if="!submitted && !isLimitReached" href="#formvox-form-content" class="sr-only sr-only-focusable">
+    <a v-if="!submitted && !isLimitReached && !answeredBefore" href="#formvox-form-content" class="sr-only sr-only-focusable">
       {{ t('formvox', 'Skip to form questions') }}
     </a>
 
@@ -11,7 +11,7 @@
         v-for="block in headerBlocks"
         :key="block.id"
         :block="block"
-        :global-styles="globalStyles"
+        :global-styles="blockStyles"
       />
     </div>
 
@@ -36,7 +36,7 @@
           v-for="block in thankYouBlocks"
           :key="block.id"
           :block="block"
-          :global-styles="globalStyles"
+          :global-styles="blockStyles"
         />
       </template>
       <template v-else>
@@ -49,8 +49,18 @@
         <!-- TRANSLATORS: Heading of the quiz score after submitting -->
         <h3>{{ t('formvox', 'Your score') }}</h3>
         <div class="score-value">{{ score.total }} / {{ score.max }}</div>
-        <div class="score-percentage" :style="{ color: globalStyles.primaryColor }">{{ score.percentage }}%</div>
+        <div class="score-percentage">{{ score.percentage }}%</div>
       </div>
+    </div>
+
+    <!-- Answered before in this browser: a reminder, the form is one click away -->
+    <div v-else-if="answeredBefore" class="answered-zone" role="status">
+      <!-- TRANSLATORS: Shown instead of the form when this browser sent an answer to it before; the form needs no login -->
+      <h2 id="formvox-answered-notice">{{ t('formvox', 'You have already filled in this form in this browser.') }}</h2>
+      <NcButton ref="answerAgainRef" variant="primary" aria-describedby="formvox-answered-notice" @click="answerAgain">
+        <!-- TRANSLATORS: Verb: button that shows the form again, to send another answer -->
+        {{ t('formvox', 'Send another answer') }}
+      </NcButton>
     </div>
 
     <!-- Form -->
@@ -71,8 +81,8 @@
       </div>
 
       <div class="form-header">
-        <h1>{{ form.title }}</h1>
-        <div v-if="form.description" class="form-description" :class="`align-${form.descriptionAlign || 'left'}`" v-html="renderMarkdown(form.description)" />
+        <h1 ref="formTitleRef" tabindex="-1">{{ form.title }}</h1>
+        <div v-if="form.description" class="form-description fv-markdown" :class="`align-${form.descriptionAlign || 'left'}`" v-html="renderMarkdown(form.description)" />
       </div>
 
       <div
@@ -90,7 +100,7 @@
           <!-- Section group -->
           <fieldset v-if="item.type === 'section'" class="form-section">
             <legend v-if="item.section.question" class="section-title">{{ item.section.question }}</legend>
-            <div v-if="item.section.description" class="section-description" v-html="renderMarkdown(item.section.description)" />
+            <div v-if="item.section.description?.trim()" class="section-description fv-markdown" v-html="renderMarkdown(item.section.description)" />
             <div
               v-for="question in item.questions"
               :key="question.id"
@@ -111,7 +121,6 @@
                 @update:files="updatePendingFiles(question.id, $event)"
                 @speak="handleSpeak"
               />
-              <p v-if="confirmationNote(question)" class="confirmation-note">{{ confirmationNote(question) }}</p>
             </div>
           </fieldset>
 
@@ -135,10 +144,11 @@
               @update:files="updatePendingFiles(item.question.id, $event)"
               @speak="handleSpeak"
             />
-            <p v-if="confirmationNote(item.question)" class="confirmation-note">{{ confirmationNote(item.question) }}</p>
           </div>
         </template>
       </div>
+
+      <p v-if="submitNote && !hasNextPage" class="submit-note">{{ submitNote }}</p>
 
       <div class="form-actions">
         <NcButton
@@ -197,7 +207,7 @@
         v-for="block in footerBlocks"
         :key="block.id"
         :block="block"
-        :global-styles="globalStyles"
+        :global-styles="blockStyles"
       />
     </div>
   </div>
@@ -208,6 +218,7 @@ import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } 
 import { NcButton } from '@nextcloud/vue';
 import MarkdownIt from 'markdown-it';
 import DOMPurify from 'dompurify';
+import '@/styles/markdown.scss';
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true });
 
@@ -236,10 +247,12 @@ import { solveChallengeWorkers } from 'altcha-lib';
 import { t } from '@/utils/l10n';
 import { BUSY_NOTICE_MS, RETRY_WINDOW_MS, isTransient, newFillId, withRetry, withoutProof } from '@/utils/retry';
 import { browserTimeZone } from '@/utils/timeZone';
-import { analyse, nextPageIndex } from '@/utils/formLogic';
+import { analyse, confirmsToAccount, nextPageIndex } from '@/utils/formLogic';
+import { addressQuestion, isRequired, prefilledAddressQuestion } from '@/utils/respondentEmail';
 import { getCanonicalLocale } from '@nextcloud/l10n';
 import { useTts } from '../composables/useTts';
-import { readableForeground, pageBackground } from '@/utils/contrast';
+import { blockStyles as blockStylesFor, brandingTokens as tokensFor } from '@/utils/contrast';
+import { readThemeColours } from '@/utils/themeColours';
 import QuestionRenderer from '../components/QuestionRenderer.vue';
 import BlockRenderer from '../components/pagebuilder/BlockRenderer.vue';
 import CheckIcon from '../components/icons/CheckIcon.vue';
@@ -269,10 +282,21 @@ export default {
       type: Object,
       default: () => ({}),
     },
-    // A signed-in respondent, as the server knows them ({ email }); null for an anonymous one.
+    // A signed-in respondent of a form that records who answered and sends confirmations ({ hasEmail, email }); null
+    // otherwise. The account's address comes only with a question of the form's own marked as their e-mail.
     respondent: {
       type: Object,
       default: null,
+    },
+    // A signed-in visitor's account, hashed by the server; empty for a visitor who is not signed in.
+    draftOwner: {
+      type: String,
+      default: '',
+    },
+    // Proof that the link password was given; empty on a form without one.
+    passwordToken: {
+      type: String,
+      default: '',
     },
     isPreview: {
       type: Boolean,
@@ -281,15 +305,6 @@ export default {
   },
   emits: ['submit'],
   setup(props, { emit }) {
-    // A signed-in respondent is written to at their account's address, not at the one they type (PO).
-    const confirmationNote = (question) => {
-      if (!props.respondent || !question.useAsRespondentEmail) {
-        return '';
-      }
-      return props.respondent.email
-        ? t('formvox', 'Your confirmation goes to {email}.', { email: props.respondent.email })
-        : t('formvox', 'Your account has no e-mail address, so no confirmation can be sent.');
-    };
     const answers = reactive({});
     const pendingFiles = reactive({});  // questionId -> File[]
     const tempResponseId = ref(null);   // Shared ID for all file uploads in this response
@@ -339,7 +354,8 @@ export default {
       return new Date(y, m - 1, d).toLocaleDateString(getCanonicalLocale(), { dateStyle: 'medium' });
     };
 
-    const draftKey = `formvox-draft-${props.fileId}-${props.token}`;
+    // One draft per person in a shared browser: a signed-in visitor's own, and one for whoever is not signed in.
+    const draftKey = `formvox-draft-${props.fileId}-${props.token}-${props.draftOwner || 'anon'}`;
     const draftRestored = ref(false);
     let draftSaveTimeout = null;
 
@@ -375,67 +391,68 @@ export default {
     //
     // Anything not configured is left unset, so the token keeps its default —
     // which is the instance's own theme.
-    // The branding tokens FormVox overrides. Computed from the branding config;
-    // an empty string means "leave the theme default in place" for that token.
-    const brandingTokens = computed(() => {
-      const tokens = {};
-      const { primaryColor, backgroundColor } = globalStyles.value;
-
-      if (primaryColor) {
-        tokens['--formvox-accent'] = primaryColor;
-        tokens['--formvox-accent-hover'] = primaryColor;
-        const onAccent = readableForeground(primaryColor);
-        if (onAccent) {
-          tokens['--formvox-accent-text'] = onAccent;
-        }
-      }
-
-      if (backgroundColor) {
-        tokens['--formvox-bg-primary'] = backgroundColor;
-        // The author picks a background but no text colour, so derive one.
-        // Without this a light background keeps the theme's foreground, which
-        // in dark mode is light grey on a light card.
-        const onBackground = readableForeground(backgroundColor);
-        if (onBackground) {
-          tokens['--formvox-text-primary'] = onBackground;
-        }
-        // The page behind the cards must follow the chosen background too,
-        // otherwise the cards float on the untouched Nextcloud theme colour
-        // (#142). It is a slightly shifted shade so the cards still stand out.
-        const page = pageBackground(backgroundColor);
-        if (page) {
-          tokens['--formvox-page-bg'] = page;
-        }
-      }
-
-      return tokens;
-    });
-
-    // Apply the branding tokens to the document root, not to the form container.
-    // #body-public — the page background element (see respond.php) — is an
-    // ANCESTOR of this component, and CSS custom properties inherit downward, so
-    // setting them on the container never reaches the page background (#142).
-    // :root sits above #body-public, so every element inherits them.
-    const appliedBrandingTokens = [];
-    const applyBrandingTokens = () => {
-      const root = document.documentElement;
-      // Clear anything we set on a previous run so a removed colour reverts.
-      while (appliedBrandingTokens.length) {
-        root.style.removeProperty(appliedBrandingTokens.pop());
-      }
-      for (const [name, value] of Object.entries(brandingTokens.value)) {
-        root.style.setProperty(name, value);
-        appliedBrandingTokens.push(name);
-      }
+    // High contrast is the visitor's own setting, so it drops branding; a chosen light or dark theme beats the OS, as in Nextcloud.
+    const contrastQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-contrast: more)')
+      : null;
+    const prefersHighContrast = () => {
+      const themes = (document.body.dataset.themes || '').split(',');
+      if (themes.some((theme) => theme.includes('highcontrast'))) return true;
+      if (themes.some((theme) => theme === 'light' || theme === 'dark')) return false;
+      return contrastQuery?.matches === true;
+    };
+    const highContrast = ref(prefersHighContrast());
+    const onContrastChange = () => {
+      highContrast.value = prefersHighContrast();
     };
 
-    onMounted(applyBrandingTokens);
+    // The theme's own colours, read on mount and again when the OS scheme flips, which the default theme follows.
+    const theme = ref({ accent: null, text: null, surfaces: [], page: null });
+    const readTheme = () => {
+      theme.value = readThemeColours();
+    };
+    const schemeQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+
+    // The branding tokens FormVox overrides, the same ones the preview and the password page draw; none under high contrast.
+    const brandingTokens = computed(() => (highContrast.value ? {} : tokensFor(globalStyles.value, theme.value)));
+
+    // With a full palette public.css also points the Nextcloud colours inside the form at it, for the components.
+    const brandedPalette = computed(() => '--formvox-text-primary' in brandingTokens.value);
+
+    // Blocks take the branding's strict colours, none under high contrast, and check their own against the page.
+    const blockStyles = computed(() => blockStylesFor(globalStyles.value, brandingTokens.value, theme.value, highContrast.value));
+
+    // On body: it is #body-public, the page behind this component, and where Nextcloud applies a chosen theme; inline wins.
+    const appliedBrandingTokens = [];
+    const clearBrandingTokens = () => {
+      while (appliedBrandingTokens.length) {
+        document.body.style.removeProperty(appliedBrandingTokens.pop());
+      }
+      document.body.classList.remove('formvox-branded');
+    };
+    const applyBrandingTokens = () => {
+      // Clear anything we set on a previous run so a removed colour reverts.
+      clearBrandingTokens();
+      for (const [name, value] of Object.entries(brandingTokens.value)) {
+        document.body.style.setProperty(name, value);
+        appliedBrandingTokens.push(name);
+      }
+      document.body.classList.toggle('formvox-branded', brandedPalette.value);
+    };
+
+    onMounted(() => {
+      readTheme();
+      applyBrandingTokens();
+      contrastQuery?.addEventListener?.('change', onContrastChange);
+      schemeQuery?.addEventListener?.('change', readTheme);
+    });
     watch(brandingTokens, applyBrandingTokens);
     onBeforeUnmount(() => {
-      const root = document.documentElement;
-      while (appliedBrandingTokens.length) {
-        root.style.removeProperty(appliedBrandingTokens.pop());
-      }
+      contrastQuery?.removeEventListener?.('change', onContrastChange);
+      schemeQuery?.removeEventListener?.('change', readTheme);
+      clearBrandingTokens();
     });
 
     // Initialize answers
@@ -460,6 +477,15 @@ export default {
         answers[q.id] = '';
       }
     });
+
+    // Where the form records who answered, the account's address in its own e-mail question; a draft's answer wins.
+    const ownEmail = prefilledAddressQuestion(props.form);
+    const prefillOwnEmail = () => {
+      if (ownEmail && typeof props.respondent?.email === 'string' && props.respondent.email !== '' && answers[ownEmail.id] === '') {
+        answers[ownEmail.id] = props.respondent.email;
+      }
+    };
+    prefillOwnEmail();
 
     // Restore draft from localStorage
     const restoreDraft = () => {
@@ -509,18 +535,21 @@ export default {
       }
     };
 
+    const writeDraft = () => {
+      draftSaveTimeout = null;
+      try {
+        localStorage.setItem(draftKey, JSON.stringify({
+          answers: JSON.parse(JSON.stringify(answers)),
+          currentPageIndex: currentPageIndex.value,
+          submissionId: submissionId.value,
+          savedAt: new Date().toISOString(),
+        }));
+      } catch (e) { /* localStorage full - ignore */ }
+    };
+
     const saveDraft = () => {
       if (draftSaveTimeout) clearTimeout(draftSaveTimeout);
-      draftSaveTimeout = setTimeout(() => {
-        try {
-          localStorage.setItem(draftKey, JSON.stringify({
-            answers: JSON.parse(JSON.stringify(answers)),
-            currentPageIndex: currentPageIndex.value,
-            submissionId: submissionId.value,
-            savedAt: new Date().toISOString(),
-          }));
-        } catch (e) { /* localStorage full - ignore */ }
-      }, 1000);
+      draftSaveTimeout = setTimeout(writeDraft, 1000);
     };
 
     const clearDraft = () => {
@@ -542,8 +571,43 @@ export default {
           answers[q.id] = '';
         }
       });
+      prefillOwnEmail();
       currentPageIndex.value = 0;
     };
+
+    // Without login only this browser remembers an answer, as the server keeps nothing of it: the day, never sent (#176).
+    const answeredKey = `formvox-answered-${props.fileId}`;
+    const remindsInBrowser = !props.isPreview && props.fileId > 0 && props.form.settings?.anonymous !== false
+      && !props.form.settings?.allow_multiple && !props.form.settings?.require_login && !props.form.settings?.restricted;
+    const answeredBefore = ref(false);
+    const answerAgainRef = ref(null);
+    const formTitleRef = ref(null);
+    if (remindsInBrowser) {
+      try {
+        answeredBefore.value = localStorage.getItem(answeredKey) !== null;
+      } catch (e) { /* storage blocked - the form shows */ }
+    }
+    const rememberAnswered = () => {
+      if (!remindsInBrowser) return;
+      try {
+        localStorage.setItem(answeredKey, new Date().toISOString().slice(0, 10));
+      } catch (e) { /* storage blocked or full - nothing to remember */ }
+    };
+    const answerAgain = () => {
+      answeredBefore.value = false;
+      // The form replaces the button: its title takes the focus, so keyboard and screen reader start at the top.
+      nextTick(() => formTitleRef.value?.focus());
+    };
+    onMounted(() => {
+      if (answeredBefore.value) {
+        answerAgainRef.value?.$el?.focus();
+      }
+    });
+
+    // A draft saved under the link alone could be anyone's, so nobody gets it back.
+    try {
+      localStorage.removeItem(`formvox-draft-${props.fileId}-${props.token}`);
+    } catch (e) { /* storage blocked - nothing to remove */ }
 
     // Restore draft on load
     restoreDraft();
@@ -651,15 +715,38 @@ export default {
     const footerBlocks = computed(() => injectProgress(withLinkToken(props.branding?.layout?.footer || [])));
     const thankYouBlocks = computed(() => withLinkToken(props.branding?.layout?.thankYou || []));
 
+    // Only a form that records who answered sends to the account; an anonymous one never does, signed in or not.
+    const accountAddress = computed(() => confirmsToAccount(props.form) && !!props.respondent?.hasEmail);
+
     // What a respondent sees, worked out exactly as the server does (utils/formLogic, FormLogic.php).
     const logic = computed(() => analyse(props.form, answers));
+
+    // Said once, above Submit: to the address in the form's e-mail question where they are asked it, else to the account's.
+    const submitNote = computed(() => {
+      if (!props.form.settings?.sendConfirmationEmail) return '';
+      const field = addressQuestion(props.form);
+      if (field && !logic.value.hidden.has(String(field.id))) {
+        // Left empty it goes nowhere, unless the server falls back to the account (ConfirmationMail::target).
+        if (!isRequired(props.form, field) && !accountAddress.value) {
+          // TRANSLATORS: Above the Submit button; the respondent may leave the email question empty and then gets no confirmation
+          return t('formvox', 'A confirmation will be sent to the email address you enter. Leave it empty if you don\'t want one.');
+        }
+        // TRANSLATORS: Above the Submit button; the respondent types their email address in the form
+        return t('formvox', 'A confirmation will be sent to the email address you enter.');
+      }
+      // TRANSLATORS: Above the Submit button; the respondent is signed in and their account has an email address
+      return accountAddress.value ? t('formvox', 'A confirmation will be sent to the email address of your account.') : '';
+    });
+
+    // Required as the server checks it (RespondentEmailField::isRequired): on an anonymous form nobody has to give the generated address.
+    const askedQuestions = computed(() => (props.form.questions || []).map(q => (q?.required && !isRequired(props.form, q) ? { ...q, required: false } : q)));
 
     // Visible questions based on current page and showIf conditions
     // Uses pageQuestionIds order (not form.questions order) to respect editor reordering
     const visibleQuestions = computed(() => {
       const pageQuestionIds = currentPage.value?.questions || [];
       const questionsMap = {};
-      (props.form.questions || []).forEach(q => { questionsMap[q.id] = q; });
+      askedQuestions.value.forEach(q => { questionsMap[q.id] = q; });
       return pageQuestionIds
         .map(id => questionsMap[id])
         .filter(q => {
@@ -938,6 +1025,9 @@ export default {
       focusFirstQuestion();
     };
 
+    // A header, not the cookie: a frame on another site sends no cookie (#178).
+    const passwordHeaders = props.passwordToken ? { 'X-FormVox-Password-Token': props.passwordToken } : {};
+
     /**
      * One file to the server. The first file of a response pays the anti-spam challenge and gets a pass that carries
      * the others; a pass that ran out is replaced by a new challenge.
@@ -964,7 +1054,7 @@ export default {
         }
         try {
           const { data } = await axios.post(uploadUrl, formData, {
-            headers: { 'Content-Type': 'multipart/form-data' }
+            headers: { 'Content-Type': 'multipart/form-data', ...passwordHeaders }
           });
           return data;
         } catch (err) {
@@ -1140,16 +1230,18 @@ export default {
             busyTimer = setTimeout(() => { busy.value = true; }, BUSY_NOTICE_MS);
           }
           try {
-            return await axios.post(url, { answers: finalAnswers, altcha, submissionId: submissionId.value, retryToken, timezone: browserTimeZone() });
+            return await axios.post(url, { answers: finalAnswers, altcha, submissionId: submissionId.value, retryToken, timezone: browserTimeZone() }, { headers: passwordHeaders });
           } catch (err) {
             throw altcha || retryToken ? err : withoutProof(err);
           }
         }, deadline, () => { busy.value = true; });
 
         submitted.value = true;
+        rememberAnswered();
         ttsStop();
         // A save still pending would bring the draft back, with a new id: a second send would store it again.
         clearTimeout(draftSaveTimeout);
+        draftSaveTimeout = null;
         localStorage.removeItem(draftKey);
         submissionId.value = newFillId();
 
@@ -1176,14 +1268,18 @@ export default {
       }
     };
 
-    // Clean up TTS on unmount
     onBeforeUnmount(() => {
       ttsStop();
+      // A pending draft save runs now: the last answers are kept and nothing writes after the form is gone.
+      if (draftSaveTimeout) {
+        clearTimeout(draftSaveTimeout);
+        writeDraft();
+      }
     });
 
     return {
       answers,
-      confirmationNote,
+      submitNote,
       realProgress,
       submitted,
       submitting,
@@ -1203,6 +1299,7 @@ export default {
       footerBlocks,
       thankYouBlocks,
       globalStyles,
+      blockStyles,
       brandingTokens,
       isLimitReached,
       updateAnswer,
@@ -1213,6 +1310,11 @@ export default {
       // Draft
       draftRestored,
       clearDraft,
+      // Answered before in this browser
+      answeredBefore,
+      answerAgain,
+      answerAgainRef,
+      formTitleRef,
       // Accessibility
       validationErrors,
       setBadInput,
@@ -1254,7 +1356,7 @@ export default {
   white-space: normal;
   padding: 8px 16px;
   background: var(--color-primary-element);
-  color: white;
+  color: var(--color-primary-element-text);
   border-radius: var(--border-radius);
   display: block;
   margin-bottom: 16px;
@@ -1281,6 +1383,19 @@ export default {
     max-width: 500px;
     margin: 0 auto;
     line-height: 1.5;
+  }
+}
+
+.answered-zone {
+  text-align: center;
+  padding: 40px 20px;
+
+  h2 {
+    margin-bottom: 20px;
+  }
+
+  :deep(.button-vue) {
+    margin: 0 auto;
   }
 }
 
@@ -1335,7 +1450,7 @@ export default {
 
   .draft-continue {
     background: var(--color-primary-element);
-    color: white;
+    color: var(--color-primary-element-text);
     border: none;
     border-radius: var(--border-radius);
     padding: 6px 16px;
@@ -1359,8 +1474,8 @@ export default {
 
     &:hover {
       background: var(--color-background-hover);
-      color: var(--color-error);
-      border-color: var(--color-error);
+      color: var(--color-text-error);
+      border-color: var(--color-text-error);
     }
   }
 }
@@ -1371,6 +1486,11 @@ export default {
   h1 {
     margin: 0 0 10px;
     font-size: 28px;
+
+    // Focused only by script, after "Send another answer": a start point, not a control.
+    &:focus {
+      outline: none;
+    }
   }
 
   .form-description {
@@ -1381,35 +1501,7 @@ export default {
     &.align-left { text-align: left; }
     &.align-center { text-align: center; }
     &.align-right { text-align: right; }
-
-    h1 { font-size: 1.6em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    h2 { font-size: 1.35em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    h3 { font-size: 1.15em; font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    h4, h5, h6 { font-weight: 700; margin: 0.5em 0 0.3em; color: var(--color-main-text); }
-    p { margin: 0.4em 0; }
-    ul { list-style: disc; padding-left: 1.5em; margin: 0.4em 0; }
-    ol { list-style: decimal; padding-left: 1.5em; margin: 0.4em 0; }
-    li { margin: 0.2em 0; }
-    a { color: var(--color-primary-element); text-decoration: underline; }
-    code { background: var(--color-background-hover); padding: 2px 4px; border-radius: 3px; font-family: monospace; }
-    pre { background: var(--color-background-hover); padding: 8px; border-radius: 4px; overflow-x: auto; }
-    blockquote { border-left: 3px solid var(--color-border); padding-left: 12px; margin: 0.4em 0; }
   }
-}
-
-.section-description {
-  h1 { font-size: 1.6em; font-weight: 700; margin: 0.5em 0 0.3em; }
-  h2 { font-size: 1.35em; font-weight: 700; margin: 0.5em 0 0.3em; }
-  h3 { font-size: 1.15em; font-weight: 700; margin: 0.5em 0 0.3em; }
-  h4, h5, h6 { font-weight: 700; margin: 0.5em 0 0.3em; }
-  p { margin: 0.4em 0; }
-  ul { list-style: disc; padding-left: 1.5em; margin: 0.4em 0; }
-  ol { list-style: decimal; padding-left: 1.5em; margin: 0.4em 0; }
-  li { margin: 0.2em 0; }
-  a { color: var(--color-primary-element); text-decoration: underline; }
-  code { background: var(--color-background-hover); padding: 2px 4px; border-radius: 3px; font-family: monospace; }
-  pre { background: var(--color-background-hover); padding: 8px; border-radius: 4px; overflow-x: auto; }
-  blockquote { border-left: 3px solid var(--color-border); padding-left: 12px; margin: 0.4em 0; }
 }
 
 .page-indicator {
@@ -1430,9 +1522,11 @@ export default {
   border-radius: var(--border-radius-large);
 }
 
-.confirmation-note {
-  margin: 8px 0 0;
-  font-size: 0.9em;
+.submit-note {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
   color: var(--color-text-maxcontrast);
 }
 

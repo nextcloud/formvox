@@ -7,7 +7,7 @@
       {{ licenseBanner.message }}
       <!-- Pointless on the tab it targets: the banner sits above the tabs and
            stays visible everywhere, so on Support it would do nothing. -->
-      <NcButton v-if="activeTab !== 'support'" type="tertiary" @click="activeTab = 'support'">
+      <NcButton v-if="activeTab !== 'support'" variant="tertiary" @click="activeTab = 'support'">
         {{ t('formvox', 'View subscription options') }}
       </NcButton>
     </NcNoteCard>
@@ -141,12 +141,30 @@
               class="setting-input"
               :placeholder="t('formvox', '* (all domains)')"
             />
-            <NcButton type="primary" @click="saveEmbedSettings" :disabled="savingEmbedSettings">
+            <NcButton variant="primary" @click="saveEmbedSettings" :disabled="savingEmbedSettings">
               {{ savingEmbedSettings ? t('formvox', 'Saving …') : t('formvox', 'Save') }}
             </NcButton>
           </div>
         </div>
 
+      </div>
+
+      <div class="settings-section">
+        <!-- TRANSLATORS: Heading: whether form descriptions may show images hosted on other websites -->
+        <h2>{{ t('formvox', 'External images') }}</h2>
+        <div class="setting-row">
+          <NcCheckboxRadioSwitch
+            type="switch"
+            :model-value="externalImages"
+            :disabled="savingExternalImages"
+            @update:model-value="toggleExternalImages">
+            <!-- TRANSLATORS: Switch label. "Content Security Policy" is a browser security mechanism; keep the term or use its usual name in your language -->
+            {{ t('formvox', 'Allow loading external images (loosens Content Security Policy)') }}
+          </NcCheckboxRadioSwitch>
+          <p class="setting-help">
+            {{ t('formvox', 'Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way.') }}
+          </p>
+        </div>
       </div>
 
       <div class="settings-section">
@@ -247,7 +265,7 @@
         </div>
 
         <div class="setting-actions">
-          <NcButton type="primary" @click="saveMsFormsSettings" :disabled="savingMsFormsSettings">
+          <NcButton variant="primary" @click="saveMsFormsSettings" :disabled="savingMsFormsSettings">
             {{ savingMsFormsSettings ? t('formvox', 'Saving …') : t('formvox', 'Save') }}
           </NcButton>
           <span v-if="msFormsSettings.isConfigured" class="configured-badge">
@@ -310,6 +328,10 @@ export default {
     initialEmbedSettings: {
       type: Object,
       default: () => ({ allowedDomains: '*' }),
+    },
+    initialExternalImages: {
+      type: Boolean,
+      default: false,
     },
     initialPdfSettings: {
       type: Object,
@@ -389,6 +411,22 @@ export default {
         console.error('Failed to toggle telemetry:', error);
         // Revert on error
         telemetryEnabled.value = !enabled;
+      }
+    };
+
+    const externalImages = ref(props.initialExternalImages);
+    const savingExternalImages = ref(false);
+    const toggleExternalImages = async (enabled) => {
+      savingExternalImages.value = true;
+      try {
+        await axios.post(generateUrl('/apps/formvox/api/settings/external-images'), { enabled });
+        externalImages.value = enabled;
+        showSuccess(t('formvox', 'Settings saved'));
+      } catch (error) {
+        console.error('Failed to save external images setting:', error);
+        showError(t('formvox', 'Failed to save settings'));
+      } finally {
+        savingExternalImages.value = false;
       }
     };
 
@@ -537,6 +575,9 @@ export default {
       pdfSharedCache,
       togglePdfAnonymous,
       savingEmbedSettings,
+      externalImages,
+      savingExternalImages,
+      toggleExternalImages,
       msFormsSettings,
       savingMsFormsSettings,
       toggleTelemetry,
@@ -610,9 +651,10 @@ export default {
   background: var(--color-background-hover);
 }
 
+/* Nextcloud's pair for the light primary background: --color-primary on it measured 2.63:1 in the dark theme. */
 .tab-button.active {
-  border-bottom-color: var(--color-primary);
-  color: var(--color-primary);
+  border-bottom-color: var(--color-primary-element-light-text);
+  color: var(--color-primary-element-light-text);
   background: var(--color-primary-element-light);
 }
 

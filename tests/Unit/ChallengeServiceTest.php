@@ -21,6 +21,21 @@ class ChallengeServiceTest extends TestCase {
 		return new ChallengeService($config, $this->createMock(ICacheFactory::class), $this->createMock(ISecureRandom::class));
 	}
 
+	/** Whose draft a browser keeps: one value per account, and not one anyone could work out from the account's id. */
+	public function testADraftOwnerNamesTheAccountWithoutItsId(): void {
+		$service = $this->service();
+		$alice = $service->draftOwner('alice');
+
+		$this->assertSame($alice, $service->draftOwner('alice'), 'the same on every visit');
+		$this->assertNotSame($alice, $service->draftOwner('bob'));
+		$this->assertMatchesRegularExpression('/^[0-9a-f]{32}$/', $alice);
+		$this->assertStringNotContainsString(substr(hash('sha256', 'alice'), 0, 32), $alice, 'not a plain hash of the id');
+		$config = $this->createMock(IConfig::class);
+		$config->method('getSystemValueString')->willReturn('another-instance');
+		$other = new ChallengeService($config, $this->createMock(ICacheFactory::class), $this->createMock(ISecureRandom::class));
+		$this->assertNotSame($alice, $other->draftOwner('alice'), 'keyed to the instance');
+	}
+
 	public function testTheCookieLetsInWithTheSamePasswordAndLink(): void {
 		$settings = ['share_password_hash' => 'enc:v1:one', 'public_token' => 'TOKEN'];
 		$service = $this->service();

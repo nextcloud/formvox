@@ -188,7 +188,11 @@ For typical usage scenarios (users submitting forms seconds apart), all response
 
 ### Rate Limiting
 
-Public form submissions are rate-limited to 100 requests per hour per IP address to prevent abuse.
+Submitting a form goes through Nextcloud's own rate limiter: at most 25,000 submits an hour from one network, which is
+one IPv4 address or one IPv6 /56. A respondent who is not signed in also solves a small proof-of-work puzzle (ALTCHA)
+in the browser for each submit, which gets harder when a form gets many submits an hour. A signed-in respondent solves
+none; where they type an address for their confirmation other than their account's own, each submit also counts
+towards 25,000 an hour per account.
 
 ## Privacy
 
@@ -205,6 +209,40 @@ FormVox includes optional anonymous telemetry to help improve the app. This can 
 - Response data or answers
 - User names or email addresses
 - Your actual server URL
+
+## Audit log
+
+FormVox writes the following entries to the admin audit log (app `admin_audit`); the operation id is passed on Nextcloud 36 and later.
+
+| Operation | When it is written |
+|-----------|--------------------|
+| `formvox.responses.deleted` | All responses of a form were deleted |
+| `formvox.api_key.created` | An API key was created for a form |
+| `formvox.api_key.deleted` | An API key of a form was deleted |
+| `formvox.webhook.created` | A webhook was created for a form |
+| `formvox.webhook.updated` | A webhook's URL changed (with the old and the new host) or it was enabled or disabled |
+| `formvox.webhook.deleted` | A webhook of a form was deleted |
+| `formvox.share_token.rotated` | A form's share link was replaced by a new one |
+| `formvox.share_link.updated` | A form's share link was created or revoked, or its password set or removed |
+| `formvox.ms_forms_config.updated` | The Microsoft Forms import settings were saved |
+| `formvox.embed_domains.updated` | The domains allowed to embed forms were saved |
+| `formvox.telemetry.updated` | Telemetry was turned on or off |
+| `formvox.license_key.updated` | The license key was changed or removed |
+| `formvox.pdf_settings.updated` | The PDF with the confirmation email for anonymous respondents was turned on or off |
+| `formvox.external_images.updated` | Loading external images was turned on or off |
+
+## Translations
+
+FormVox is moving to VoxCloud's Weblate. Until it has moved, its translations are frozen: `l10n/<lang>.js` and `.json` and `translationfiles/<lang>/` don't change here. New and changed texts in the code are welcome; they are translated after the move.
+
+You can already help with a language. We keep your file and use it, under your name, when FormVox moves:
+
+1. Download `translationfiles/<language>/formvox.po`. For a language that isn't there yet, start from the template `translationfiles/templates/formvox.pot`.
+2. Edit it in a PO editor such as Poedit or Lokalize. Don't change the `msgid` lines.
+3. Mail it to info@voxcloud.nl, or open a pull request. We take the file from the pull request, and you close it afterwards. Its checks may fail; that's expected.
+4. Tell us once how you want to be credited: a name and a noreply address, such as your GitHub one.
+
+Found a translation error? [Open an issue](https://github.com/nextcloud/formvox/issues).
 
 ## License
 

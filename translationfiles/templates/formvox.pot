@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: FormVox 1.5.0\n"
+"Project-Id-Version: FormVox 1.6.1\n"
 "Report-Msgid-Bugs-To: translations@nextcloud.com\n"
-"POT-Creation-Date: 2026-11-14 14:10+0000\n"
+"POT-Creation-Date: 2026-12-23 12:20+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -52,6 +52,10 @@ msgstr ""
 msgid "{name} (you)"
 msgstr ""
 
+#. TRANSLATORS: Read out by a screen reader after an account or group is added in the share dialog; {name} is the account or group
+msgid "{name} added"
+msgstr ""
+
 msgid "{name} can no longer open this form and does not receive notifications."
 msgstr ""
 
@@ -81,6 +85,18 @@ msgid "%d responses were not imported: there is not enough storage space"
 msgstr ""
 
 msgid "+ Add condition"
+msgstr ""
+
+#. TRANSLATORS: Above the Submit button; the respondent is signed in and their account has an email address
+msgid "A confirmation will be sent to the email address of your account."
+msgstr ""
+
+#. TRANSLATORS: Above the Submit button; the respondent types their email address in the form
+msgid "A confirmation will be sent to the email address you enter."
+msgstr ""
+
+#. TRANSLATORS: Above the Submit button; the respondent may leave the email question empty and then gets no confirmation
+msgid "A confirmation will be sent to the email address you enter. Leave it empty if you don't want one."
 msgstr ""
 
 msgid "A form can have at most %s questions"
@@ -307,6 +323,10 @@ msgid "All responses deleted"
 msgstr ""
 
 msgid "Allow AI to add conditional logic (showIf) to generated questions"
+msgstr ""
+
+#. TRANSLATORS: Switch label. "Content Security Policy" is a browser security mechanism; keep the term or use its usual name in your language
+msgid "Allow loading external images (loosens Content Security Policy)"
 msgstr ""
 
 msgid "Allow multiple files"
@@ -685,6 +705,14 @@ msgstr ""
 
 #. TRANSLATORS: Verb: button that copies to the clipboard
 msgid "Copy"
+msgstr ""
+
+#. TRANSLATORS: Accessible name of the Copy button next to the embed code; keep the word you use for "Copy"
+msgid "Copy embed code"
+msgstr ""
+
+#. TRANSLATORS: Accessible name of the Copy button next to the response link; keep the word you use for "Copy"
+msgid "Copy link"
 msgstr ""
 
 msgid "Copy the Application (client) ID and the client secret value below"
@@ -1166,6 +1194,10 @@ msgstr ""
 msgid "Export PDFs (ZIP)"
 msgstr ""
 
+#. TRANSLATORS: Heading: whether form descriptions may show images hosted on other websites
+msgid "External images"
+msgstr ""
+
 #. TRANSLATORS: Label at the high end of an imported 0 to 10 recommendation scale
 msgid "Extremely likely"
 msgstr ""
@@ -1573,10 +1605,6 @@ msgstr ""
 msgid "Import failed. Please try again."
 msgstr ""
 
-#. TRANSLATORS: Title of the import dialog; verb phrase: import a form
-msgid "Import form"
-msgstr ""
-
 msgid "Import form structure and responses"
 msgstr ""
 
@@ -1749,6 +1777,9 @@ msgstr ""
 msgid "Let FormVox use the built-in Nextcloud AI (TaskProcessing) to generate forms from a description or uploaded document."
 msgstr ""
 
+msgid "Lets form descriptions show images hosted on other websites. The form editor and the public form page may then load images from any HTTPS address. Images uploaded to FormVox work either way."
+msgstr ""
+
 msgid "Letters and numbers"
 msgstr ""
 
@@ -1905,12 +1936,28 @@ msgstr ""
 msgid "Missing API key. Provide X-FormVox-API-Key header."
 msgstr ""
 
+#. TRANSLATORS: Button that moves a question, section or info block one place down in the form
+msgid "Move down"
+msgstr ""
+
 #. TRANSLATORS: Menu entry; {section} is the title of a section
 msgid "Move to \"{section}\""
 msgstr ""
 
 #. TRANSLATORS: Menu entry; {page} is the title of a page, or "Page 2"
 msgid "Move to {page}"
+msgstr ""
+
+#. TRANSLATORS: Menu entry that moves a question to the bottom of the form, or of its page
+msgid "Move to bottom"
+msgstr ""
+
+#. TRANSLATORS: Menu entry that moves a question to the top of the form, or of its page
+msgid "Move to top"
+msgstr ""
+
+#. TRANSLATORS: Button that moves a question, section or info block one place up in the form
+msgid "Move up"
 msgstr ""
 
 msgid "Multi-line text area for longer responses"
@@ -2118,6 +2165,10 @@ msgid "Off, no PDF is made for this form: not for the API, webhooks or the confi
 msgstr ""
 
 msgid "On external servers"
+msgstr ""
+
+#. TRANSLATORS: Hint under "Require login to respond" on an anonymous form that takes one answer each and where respondents sign in
+msgid "One answer per account. Who gave which answer stays anonymous."
 msgstr ""
 
 #. TRANSLATORS: Error shown when a non-admin calls an admin-only action
@@ -2512,6 +2563,10 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
+#. TRANSLATORS: Accessible name of the × on an account or group chosen in the share dialog; {name} is the account or group
+msgid "Remove {name}"
+msgstr ""
+
 #. TRANSLATORS: Invisible label of the button that removes a chosen file; {name} is the file name
 msgid "Remove file {name}"
 msgstr ""
@@ -2576,6 +2631,10 @@ msgstr ""
 
 #. TRANSLATORS: Label in an exported document; the name of who answered follows
 msgid "Respondent:"
+msgstr ""
+
+#. TRANSLATORS: Hint under "Email confirmation to respondent" on a form that collects anonymously; "it" is the email question just added
+msgid "Respondents receive the confirmation at the address they enter in it; if they leave it empty, none is sent."
 msgstr ""
 
 msgid "Response %s"
@@ -2750,6 +2809,10 @@ msgstr ""
 msgid "Select value …"
 msgstr ""
 
+#. TRANSLATORS: Verb: button that shows the form again, to send another answer
+msgid "Send another answer"
+msgstr ""
+
 msgid "Send report now"
 msgstr ""
 
@@ -2759,6 +2822,10 @@ msgstr ""
 
 #. TRANSLATORS: Note in the admin overview; Redis and Memcached are names of shared memory caches for Nextcloud
 msgid "Sending the PDF to anonymous respondents needs a shared memory cache (Redis or Memcached) to keep its limits, so it cannot be switched on."
+msgstr ""
+
+#. TRANSLATORS: Hint under "Attach a PDF of the response" on a form that collects anonymously
+msgid "Sent only where the administrator allows it, or when a signed-in respondent enters their own account's address."
 msgstr ""
 
 msgid "Sent to signed-in respondents at their account's e-mail address. Anonymous respondents get it only where the administrator allows it."
@@ -3556,7 +3623,8 @@ msgstr ""
 msgid "Width:"
 msgstr ""
 
-msgid "Without login, a repeat is recognized by network and browser; colleagues on one network may look like one person."
+#. TRANSLATORS: Hint under "Allow multiple submissions" when it is off on an anonymous form without login; "Require login to respond" is the switch below it
+msgid "Without login, only the browser remembers that it answered, and the respondent can still send another answer. For one answer per person, turn on Require login to respond."
 msgstr ""
 
 #. TRANSLATORS: Verb: button to edit the form together with others
@@ -3613,6 +3681,10 @@ msgstr ""
 msgid "You do not have permission to upload files to this form"
 msgstr ""
 
+#. TRANSLATORS: Shown instead of the form when this browser sent an answer to it before; the form needs no login
+msgid "You have already filled in this form in this browser."
+msgstr ""
+
 #. TRANSLATORS: Error shown when someone answers a form that takes one response per person a second time
 msgid "You have already submitted a response to this form"
 msgstr ""
@@ -3623,13 +3695,7 @@ msgstr ""
 msgid "You have read-only access to this form. Contact the owner to request edit permissions."
 msgstr ""
 
-msgid "Your account has no e-mail address, so no confirmation can be sent."
-msgstr ""
-
 msgid "Your actual server URL"
-msgstr ""
-
-msgid "Your confirmation goes to {email}."
 msgstr ""
 
 msgid "Your email address"

@@ -11,7 +11,7 @@
 				{{ t('formvox', 'A subscription includes: guaranteed Nextcloud compatibility, email support, priority bug fixes, and active development.') }}
 			</p>
 			<div class="cta-block">
-				<NcButton type="primary"
+				<NcButton variant="primary"
 					:href="pricingUrl"
 					target="_blank"
 					rel="noopener noreferrer">
@@ -81,13 +81,13 @@
 					@input="_userEditedLicenseKey = true">
 			</div>
 			<div class="license-key-actions">
-				<NcButton type="primary"
+				<NcButton variant="primary"
 					:disabled="savingLicense"
 					@click="saveLicenseKey">
 					{{ savingLicense ? t('formvox', 'Saving …') : t('formvox', 'Save & activate') }}
 				</NcButton>
 				<NcButton v-if="licenseStats && licenseStats.hasLicense"
-					type="tertiary"
+					variant="tertiary"
 					:disabled="savingLicense"
 					@click="removeLicenseKey">
 					{{ t('formvox', 'Remove subscription key') }}
@@ -122,7 +122,7 @@
 							<!-- TRANSLATORS: {date} is a date and time -->
 							{{ t('formvox', 'Last report sent: {date}', { date: formatDate(telemetryLastReport) }) }}
 						</p>
-						<NcButton type="secondary"
+						<NcButton variant="secondary"
 							:disabled="sendingTelemetry"
 							@click="sendTelemetryNow">
 							<!-- TRANSLATORS: Button text while sending the report -->

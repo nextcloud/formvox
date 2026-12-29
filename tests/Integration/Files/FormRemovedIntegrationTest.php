@@ -112,13 +112,14 @@ class FormRemovedIntegrationTest extends IntegrationTestCase {
 				['id' => 'q', 'type' => 'text', 'question' => 'Q'],
 				['id' => 'meal', 'type' => 'choice', 'question' => 'Meal', 'options' => [['id' => 'opt1', 'label' => 'Soup', 'capacity' => 5], ['id' => 'opt2', 'label' => 'Salad']]],
 			],
-			'settings' => ['anonymous' => true, 'allow_multiple' => true],
+			// Signed in: who answered is kept as a participant key, apart from the answers (#176).
+			'settings' => ['anonymous' => true, 'allow_multiple' => true, 'require_login' => true],
 		]);
 		foreach (['Anna', 'Bob'] as $i => $name) {
 			$request = $this->createMock(IRequest::class);
 			$request->method('getRemoteAddress')->willReturn('192.0.2.' . ($i + 1));
 			$request->method('getHeader')->willReturn('IT browser');
-			Server::get(ResponseService::class)->submitAnonymousWithForm($fileId, $repository->loadPublic($fileId), ['q' => $name, 'meal' => 'opt1'], $request);
+			Server::get(ResponseService::class)->submitAnonymousWithForm($fileId, $repository->loadPublic($fileId), ['q' => $name, 'meal' => 'opt1'], $request, strtolower($name), 'fill-' . $name . '-0000000000');
 		}
 		Server::get(UploadService::class)->storeUploadPublic($fileId, self::GROUP, $this->makeUploadedFile('cv.pdf', 'cv', 'application/pdf'));
 		$file = $this->rootFolder->getUserFolder($this->ownerUid)->getFirstNodeById($fileId);

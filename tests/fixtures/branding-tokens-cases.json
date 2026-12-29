@@ -1,0 +1,722 @@
+{
+	"_about": "One table for both brandingTokens() in src/utils/contrast.js (tests-js/utils/brandingTokens.spec.js) and lib/Service/BrandingPalette.php (tests/Unit/BrandingPaletteTest.php): the password page must draw the colours the form draws.",
+	"cases": [
+		{
+			"name": "no colours follow the theme",
+			"globalStyles": {
+				"fontFamily": "default"
+			},
+			"expect": {}
+		},
+		{
+			"name": "an accent alone",
+			"globalStyles": {
+				"primaryColor": "#0082c9"
+			},
+			"expect": {
+				"--formvox-accent": "#0082c9",
+				"--formvox-accent-hover": "#0082c9",
+				"--formvox-accent-text": "#000000"
+			}
+		},
+		{
+			"name": "a background alone",
+			"globalStyles": {
+				"backgroundColor": "#fff8f0"
+			},
+			"expect": {
+				"--formvox-bg-primary": "#fff8f0",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1ebe3",
+				"--formvox-bg-hover": "#f6efe7",
+				"--formvox-border": "#e4ddd6",
+				"--formvox-border-dark": "#d1ccc5",
+				"--formvox-text-secondary": "#6a6865",
+				"--formvox-text-muted": "#6a6865",
+				"--formvox-page-bg": "#f0e9e2",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#817e7a",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light"
+			}
+		},
+		{
+			"name": "preset Nextcloud",
+			"globalStyles": {
+				"primaryColor": "#0082c9",
+				"backgroundColor": "#ffffff"
+			},
+			"expect": {
+				"--formvox-accent": "#0082c9",
+				"--formvox-accent-hover": "#0082c9",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#ffffff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1f1f1",
+				"--formvox-bg-hover": "#f6f6f6",
+				"--formvox-border": "#e4e4e4",
+				"--formvox-border-dark": "#d1d1d1",
+				"--formvox-text-secondary": "#6a6a6a",
+				"--formvox-text-muted": "#6a6a6a",
+				"--formvox-page-bg": "#f0f0f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#818181",
+				"--formvox-required": "#c73431",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#0472af",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "preset Nextcloud dark",
+			"globalStyles": {
+				"primaryColor": "#0082c9",
+				"backgroundColor": "#171717"
+			},
+			"expect": {
+				"--formvox-accent": "#0082c9",
+				"--formvox-accent-hover": "#0082c9",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#171717",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#252525",
+				"--formvox-bg-hover": "#202020",
+				"--formvox-border": "#333333",
+				"--formvox-border-dark": "#454545",
+				"--formvox-text-secondary": "#a2a2a2",
+				"--formvox-text-muted": "#a2a2a2",
+				"--formvox-page-bg": "#333333",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#747474",
+				"--formvox-required": "#ea615d",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#2695d1",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "preset Ocean",
+			"globalStyles": {
+				"primaryColor": "#006494",
+				"backgroundColor": "#e8f4f8"
+			},
+			"expect": {
+				"--formvox-accent": "#006494",
+				"--formvox-accent-hover": "#006494",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#e8f4f8",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#dce7eb",
+				"--formvox-bg-hover": "#e0ebef",
+				"--formvox-border": "#cfdadd",
+				"--formvox-border-dark": "#bfc8cc",
+				"--formvox-text-secondary": "#626668",
+				"--formvox-text-muted": "#626668",
+				"--formvox-page-bg": "#dae5e9",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#777c7e",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#006494",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "preset Forest",
+			"globalStyles": {
+				"primaryColor": "#2d6a4f",
+				"backgroundColor": "#f1faee"
+			},
+			"expect": {
+				"--formvox-accent": "#2d6a4f",
+				"--formvox-accent-hover": "#2d6a4f",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#f1faee",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#e4ede1",
+				"--formvox-bg-hover": "#e8f1e6",
+				"--formvox-border": "#d7dfd5",
+				"--formvox-border-dark": "#c6cdc4",
+				"--formvox-text-secondary": "#656864",
+				"--formvox-text-muted": "#656864",
+				"--formvox-page-bg": "#e3ebe0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#7b7f79",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#2d6a4f",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "preset Sunset",
+			"globalStyles": {
+				"primaryColor": "#e07a5f",
+				"backgroundColor": "#fff8f0"
+			},
+			"expect": {
+				"--formvox-accent": "#e07a5f",
+				"--formvox-accent-hover": "#e07a5f",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#fff8f0",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1ebe3",
+				"--formvox-bg-hover": "#f6efe7",
+				"--formvox-border": "#e4ddd6",
+				"--formvox-border-dark": "#d1ccc5",
+				"--formvox-text-secondary": "#6a6865",
+				"--formvox-text-muted": "#6a6865",
+				"--formvox-page-bg": "#f0e9e2",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#817e7a",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#9b5847",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "preset Purple",
+			"globalStyles": {
+				"primaryColor": "#7209b7",
+				"backgroundColor": "#faf5ff"
+			},
+			"expect": {
+				"--formvox-accent": "#7209b7",
+				"--formvox-accent-hover": "#7209b7",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#faf5ff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#ede8f1",
+				"--formvox-bg-hover": "#f1ecf6",
+				"--formvox-border": "#dfdbe4",
+				"--formvox-border-dark": "#cdc9d1",
+				"--formvox-text-secondary": "#68676a",
+				"--formvox-text-muted": "#68676a",
+				"--formvox-page-bg": "#ebe6f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#7f7d81",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#7209b7",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "preset Dark",
+			"globalStyles": {
+				"primaryColor": "#818cf8",
+				"backgroundColor": "#1e1e2e"
+			},
+			"expect": {
+				"--formvox-accent": "#818cf8",
+				"--formvox-accent-hover": "#818cf8",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#1e1e2e",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#2c2c3b",
+				"--formvox-bg-hover": "#272736",
+				"--formvox-border": "#393947",
+				"--formvox-border-dark": "#4b4b58",
+				"--formvox-text-secondary": "#a5a5ab",
+				"--formvox-text-muted": "#a5a5ab",
+				"--formvox-page-bg": "#393947",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#787882",
+				"--formvox-required": "#ed7472",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#818cf8",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "preset Minimal",
+			"globalStyles": {
+				"primaryColor": "#374151",
+				"backgroundColor": "#ffffff"
+			},
+			"expect": {
+				"--formvox-accent": "#374151",
+				"--formvox-accent-hover": "#374151",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#ffffff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1f1f1",
+				"--formvox-bg-hover": "#f6f6f6",
+				"--formvox-border": "#e4e4e4",
+				"--formvox-border-dark": "#d1d1d1",
+				"--formvox-text-secondary": "#6a6a6a",
+				"--formvox-text-muted": "#6a6a6a",
+				"--formvox-page-bg": "#f0f0f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#818181",
+				"--formvox-required": "#c73431",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#374151",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a light accent takes black text",
+			"globalStyles": {
+				"primaryColor": "#ffeb3b",
+				"backgroundColor": "#ffffff"
+			},
+			"expect": {
+				"--formvox-accent": "#ffeb3b",
+				"--formvox-accent-hover": "#ffeb3b",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#ffffff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1f1f1",
+				"--formvox-bg-hover": "#f6f6f6",
+				"--formvox-border": "#e4e4e4",
+				"--formvox-border-dark": "#d1d1d1",
+				"--formvox-text-secondary": "#6a6a6a",
+				"--formvox-text-muted": "#6a6a6a",
+				"--formvox-page-bg": "#f0f0f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#818181",
+				"--formvox-required": "#c73431",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#766e27",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a midtone grey card takes black text",
+			"globalStyles": {
+				"primaryColor": "#0082c9",
+				"backgroundColor": "#808080"
+			},
+			"expect": {
+				"--formvox-accent": "#0082c9",
+				"--formvox-accent-hover": "#0082c9",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#808080",
+				"--formvox-text-primary": "#000000",
+				"--formvox-bg-secondary": "#787878",
+				"--formvox-bg-hover": "#7b7b7b",
+				"--formvox-border": "#717171",
+				"--formvox-border-dark": "#666666",
+				"--formvox-text-secondary": "#060606",
+				"--formvox-text-muted": "#060606",
+				"--formvox-page-bg": "#8f8f8f",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#2d2d2d",
+				"--formvox-required": "#0b0303",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#00060a",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a dark card with a dark accent",
+			"globalStyles": {
+				"primaryColor": "#1e3a8a",
+				"backgroundColor": "#0b1f3a"
+			},
+			"expect": {
+				"--formvox-accent": "#1e3a8a",
+				"--formvox-accent-hover": "#1e3a8a",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#0b1f3a",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#1a2c46",
+				"--formvox-bg-hover": "#152842",
+				"--formvox-border": "#283a52",
+				"--formvox-border-dark": "#3c4c61",
+				"--formvox-text-secondary": "#9da5b0",
+				"--formvox-text-muted": "#9da5b0",
+				"--formvox-page-bg": "#283a52",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#6d7989",
+				"--formvox-required": "#ec6b68",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#8393bf",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "a midtone card whose page needs other text",
+			"globalStyles": {
+				"primaryColor": "#0082c9",
+				"backgroundColor": "#757575"
+			},
+			"expect": {
+				"--formvox-accent": "#0082c9",
+				"--formvox-accent-hover": "#0082c9",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#757575",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#6e6e6e",
+				"--formvox-bg-hover": "#707070",
+				"--formvox-border": "#868686",
+				"--formvox-border-dark": "#919191",
+				"--formvox-text-secondary": "#ffffff",
+				"--formvox-text-muted": "#ffffff",
+				"--formvox-page-bg": "#868686",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#d6d6d6",
+				"--formvox-required": "#ffffff",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#ffffff",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "a grey card with a softer secondary text",
+			"globalStyles": {
+				"backgroundColor": "#999999"
+			},
+			"expect": {
+				"--formvox-bg-primary": "#999999",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#919191",
+				"--formvox-bg-hover": "#949494",
+				"--formvox-border": "#8a8a8a",
+				"--formvox-border-dark": "#808080",
+				"--formvox-text-secondary": "#272727",
+				"--formvox-text-muted": "#272727",
+				"--formvox-page-bg": "#a5a5a5",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#404040",
+				"--formvox-required": "#43201f",
+				"--formvox-color-scheme": "light"
+			}
+		},
+		{
+			"name": "an amber midtone",
+			"globalStyles": {
+				"primaryColor": "#d8a906",
+				"backgroundColor": "#d8a906"
+			},
+			"expect": {
+				"--formvox-accent": "#d8a906",
+				"--formvox-accent-hover": "#d8a906",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#d8a906",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#cda007",
+				"--formvox-bg-hover": "#d0a307",
+				"--formvox-border": "#c19808",
+				"--formvox-border-dark": "#b28c0a",
+				"--formvox-text-secondary": "#403716",
+				"--formvox-text-muted": "#403716",
+				"--formvox-page-bg": "#ddb324",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#665312",
+				"--formvox-required": "#612523",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#403716",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "black",
+			"globalStyles": {
+				"primaryColor": "#000000",
+				"backgroundColor": "#000000"
+			},
+			"expect": {
+				"--formvox-accent": "#000000",
+				"--formvox-accent-hover": "#000000",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#000000",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#0f0f0f",
+				"--formvox-bg-hover": "#0a0a0a",
+				"--formvox-border": "#1f1f1f",
+				"--formvox-border-dark": "#333333",
+				"--formvox-text-secondary": "#8c8c8c",
+				"--formvox-text-muted": "#8c8c8c",
+				"--formvox-page-bg": "#1f1f1f",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#666666",
+				"--formvox-required": "#e53935",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#808080",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "three-digit hex",
+			"globalStyles": {
+				"primaryColor": "#fc0",
+				"backgroundColor": "#fff"
+			},
+			"expect": {
+				"--formvox-accent": "#fc0",
+				"--formvox-accent-hover": "#fc0",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#fff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1f1f1",
+				"--formvox-bg-hover": "#f6f6f6",
+				"--formvox-border": "#e4e4e4",
+				"--formvox-border-dark": "#d1d1d1",
+				"--formvox-text-secondary": "#6a6a6a",
+				"--formvox-text-muted": "#6a6a6a",
+				"--formvox-page-bg": "#f0f0f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#818181",
+				"--formvox-required": "#c73431",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#816a0e",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "capitals",
+			"globalStyles": {
+				"primaryColor": "#E07A5F",
+				"backgroundColor": "#FFF8F0"
+			},
+			"expect": {
+				"--formvox-accent": "#E07A5F",
+				"--formvox-accent-hover": "#E07A5F",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#FFF8F0",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1ebe3",
+				"--formvox-bg-hover": "#f6efe7",
+				"--formvox-border": "#e4ddd6",
+				"--formvox-border-dark": "#d1ccc5",
+				"--formvox-text-secondary": "#6a6865",
+				"--formvox-text-muted": "#6a6865",
+				"--formvox-page-bg": "#f0e9e2",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#817e7a",
+				"--formvox-required": "#bc3330",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#9b5847",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a bright green accent on white",
+			"globalStyles": {
+				"primaryColor": "#00ff00",
+				"backgroundColor": "#ffffff"
+			},
+			"expect": {
+				"--formvox-accent": "#00ff00",
+				"--formvox-accent-hover": "#00ff00",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#ffffff",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f1f1f1",
+				"--formvox-bg-hover": "#f6f6f6",
+				"--formvox-border": "#e4e4e4",
+				"--formvox-border-dark": "#d1d1d1",
+				"--formvox-text-secondary": "#6a6a6a",
+				"--formvox-text-muted": "#6a6a6a",
+				"--formvox-page-bg": "#f0f0f0",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#818181",
+				"--formvox-required": "#c73431",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#107610",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "an orange card with the same accent",
+			"globalStyles": {
+				"primaryColor": "#FF6600",
+				"backgroundColor": "#FF6600"
+			},
+			"expect": {
+				"--formvox-accent": "#FF6600",
+				"--formvox-accent-hover": "#FF6600",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#FF6600",
+				"--formvox-text-primary": "#1a1a1a",
+				"--formvox-bg-secondary": "#f16102",
+				"--formvox-bg-hover": "#f66301",
+				"--formvox-border": "#e45d03",
+				"--formvox-border-dark": "#d15705",
+				"--formvox-text-secondary": "#312217",
+				"--formvox-text-muted": "#312217",
+				"--formvox-page-bg": "#ff781f",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#6a3511",
+				"--formvox-required": "#381f1e",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#312217",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a dark grey card with a darker accent",
+			"globalStyles": {
+				"primaryColor": "#333",
+				"backgroundColor": "#222"
+			},
+			"expect": {
+				"--formvox-accent": "#333",
+				"--formvox-accent-hover": "#333",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#222",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#2f2f2f",
+				"--formvox-bg-hover": "#2b2b2b",
+				"--formvox-border": "#3d3d3d",
+				"--formvox-border-dark": "#4e4e4e",
+				"--formvox-text-secondary": "#a7a7a7",
+				"--formvox-text-muted": "#a7a7a7",
+				"--formvox-page-bg": "#3d3d3d",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#7a7a7a",
+				"--formvox-required": "#ed7472",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#999999",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "a red card with a black accent",
+			"globalStyles": {
+				"primaryColor": "#000",
+				"backgroundColor": "#e53935"
+			},
+			"expect": {
+				"--formvox-accent": "#000",
+				"--formvox-accent-hover": "#000",
+				"--formvox-accent-text": "#ffffff",
+				"--formvox-bg-primary": "#e53935",
+				"--formvox-text-primary": "#000000",
+				"--formvox-bg-secondary": "#e74541",
+				"--formvox-bg-hover": "#dc3733",
+				"--formvox-border": "#ca322f",
+				"--formvox-border-dark": "#b72e2a",
+				"--formvox-text-secondary": "#0b0303",
+				"--formvox-text-muted": "#0b0303",
+				"--formvox-page-bg": "#e8514d",
+				"--formvox-page-text": "#1a1a1a",
+				"--formvox-border-strong": "#501413",
+				"--formvox-required": "#0b0303",
+				"--formvox-color-scheme": "light",
+				"--formvox-accent-ink": "#000000",
+				"--formvox-accent-ink-text": "#ffffff"
+			}
+		},
+		{
+			"name": "a yellow accent on a navy card",
+			"globalStyles": {
+				"primaryColor": "#ffeb3b",
+				"backgroundColor": "#000080"
+			},
+			"expect": {
+				"--formvox-accent": "#ffeb3b",
+				"--formvox-accent-hover": "#ffeb3b",
+				"--formvox-accent-text": "#000000",
+				"--formvox-bg-primary": "#000080",
+				"--formvox-text-primary": "#ffffff",
+				"--formvox-bg-secondary": "#0f0f88",
+				"--formvox-bg-hover": "#0a0a85",
+				"--formvox-border": "#1f1f8f",
+				"--formvox-border-dark": "#333399",
+				"--formvox-text-secondary": "#9999cc",
+				"--formvox-text-muted": "#9999cc",
+				"--formvox-page-bg": "#1f1f8f",
+				"--formvox-page-text": "#ffffff",
+				"--formvox-border-strong": "#7373b9",
+				"--formvox-required": "#ec6b68",
+				"--formvox-color-scheme": "dark",
+				"--formvox-accent-ink": "#ffeb3b",
+				"--formvox-accent-ink-text": "#000000"
+			}
+		},
+		{
+			"name": "hex without a hash is no colour",
+			"globalStyles": {
+				"primaryColor": "e07a5f",
+				"backgroundColor": "fff8f0"
+			},
+			"expect": {}
+		},
+		{
+			"name": "spaces are no colour",
+			"globalStyles": {
+				"primaryColor": " #e07a5f",
+				"backgroundColor": "#fff8f0 "
+			},
+			"expect": {}
+		},
+		{
+			"name": "a named colour is no colour",
+			"globalStyles": {
+				"primaryColor": "red",
+				"backgroundColor": "white"
+			},
+			"expect": {}
+		},
+		{
+			"name": "navy and yellow by name are no colour",
+			"globalStyles": {
+				"primaryColor": "yellow",
+				"backgroundColor": "navy"
+			},
+			"expect": {}
+		},
+		{
+			"name": "alpha hex is no colour",
+			"globalStyles": {
+				"primaryColor": "#ffeb3b80",
+				"backgroundColor": "#22222280"
+			},
+			"expect": {}
+		},
+		{
+			"name": "a CSS function is no colour",
+			"globalStyles": {
+				"primaryColor": "rgb(1, 2, 3)",
+				"backgroundColor": "var(--color-main-background)"
+			},
+			"expect": {}
+		},
+		{
+			"name": "CSS after a colour is no colour",
+			"globalStyles": {
+				"primaryColor": "#fff;background:url(https://example.org/x)",
+				"backgroundColor": "#fff}</style><script>alert(1)</script>"
+			},
+			"expect": {}
+		},
+		{
+			"name": "a newline after a colour is no colour",
+			"globalStyles": {
+				"primaryColor": "#e07a5f\n",
+				"backgroundColor": "#fff8f0\n"
+			},
+			"expect": {}
+		},
+		{
+			"name": "five digits are no colour",
+			"globalStyles": {
+				"primaryColor": "#12345",
+				"backgroundColor": "#1234567"
+			},
+			"expect": {}
+		},
+		{
+			"name": "empty and missing",
+			"globalStyles": {
+				"primaryColor": "",
+				"backgroundColor": null
+			},
+			"expect": {}
+		},
+		{
+			"name": "not a string",
+			"globalStyles": {
+				"primaryColor": 42,
+				"backgroundColor": [
+					"#ffffff"
+				]
+			},
+			"expect": {}
+		}
+	]
+}

@@ -7,6 +7,7 @@ namespace OCA\FormVox\Pdf;
 use OCA\FormVox\Service\AnswerDate;
 use OCA\FormVox\Service\FileNames;
 use OCA\FormVox\Service\FormLogic;
+use OCA\FormVox\Service\RespondentEmailField;
 use OCP\IDateTimeFormatter;
 use OCP\IDateTimeZone;
 use OCP\IL10N;
@@ -45,6 +46,12 @@ class ResponseDocument {
 		$intro = $this->description($form['description'] ?? '', 'intro');
 		$answers = is_array($response['answers'] ?? null) ? $response['answers'] : [];
 		$hidden = $this->logic->analyse($form, $answers)['hidden'];
+		// A retired question was still asked of an older response: its answer is shown as given.
+		foreach ($this->logic->retired($form) as $id => $_) {
+			if (RespondentEmailField::isAnswer($answers[$id] ?? null)) {
+				unset($hidden[$id]);
+			}
+		}
 		$tz = $this->zoneOf($response);
 		$all = [];
 		$byId = [];
@@ -306,7 +313,111 @@ class ResponseDocument {
 			'/^>\s?/mu' => '',
 			'/^\s*[-*+]\s+/mu' => '• ',
 		];
-		return (string)preg_replace(array_keys($patterns), array_values($patterns), $markdown);
+		return (string)preg_replace(array_keys($patterns), array_values($patterns), self::numbered($markdown));
+	}
+
+	/** Ordered lists counted as the page counts them: on from the first item's number, not as each item was typed. */
+	private static function numbered(string $markdown): string {
+		$lines = explode("\n", $markdown);
+		/** @var list<array{base: int, content: int, kind: string, next: int}> $open innermost last */
+		$open = [];
+		$quotes = 0;
+		$afterText = false;
+		$fence = '';
+		foreach ($lines as $n => $line) {
+			preg_match('/^((?: {0,3}>[ \t]?)*)(.*)$/s', $line, $quoted);
+			$prefix = $quoted[1] ?? '';
+			$text = $quoted[2] ?? $line;
+			// markdown-it reads a Windows line end as a plain one.
+			$plain = str_replace("\t", '    ', rtrim($text, "\r"));
+			$depth = substr_count($prefix, '>');
+			$block = preg_match('/^ *(\d{1,9}[.)]|[-*+]|#{1,6}|```|~~~)(\s|$)/', $plain) === 1;
+			if ($depth < $quotes && $afterText && trim($plain) !== '' && !$block) {
+				// Text carrying on a quoted paragraph without its >: still in the quote.
+				continue;
+			}
+			if ($depth !== $quotes) {
+				// A list ends where its quote does.
+				[$open, $quotes, $afterText] = [[], $depth, false];
+			}
+			$indent = strspn($plain, ' ');
+			// Only a fence of the opening's kind and at least its length, with nothing after it, closes code.
+			if (preg_match('/^ *(`{3,}|~{3,})(.*)$/', $plain, $marker) === 1
+				&& ($fence === '' || ($marker[1][0] === $fence[0] && strlen($marker[1]) >= strlen($fence) && trim($marker[2]) === ''))) {
+				[$open, $fence, $afterText] = [self::within($open, $indent), $fence === '' ? $marker[1] : '', false];
+				continue;
+			}
+			if ($fence !== '') {
+				continue;
+			}
+			if (trim($plain) === '') {
+				$afterText = false;
+				continue;
+			}
+			$kept = self::within($open, $indent);
+			if (preg_match('/^([-*_])(?:[ \t]*\1){2,}[ \t]*$/', ltrim($plain, ' ')) === 1 && $indent - ($kept === [] ? 0 : $kept[count($kept) - 1]['content']) < 4) {
+				// A rule ends the paragraph above it, so no list it is not indented into carries on past it.
+				[$open, $afterText] = [$kept, false];
+				continue;
+			}
+			if (preg_match('/^( *)(?:(\d{1,9})([.)])|([-*+]))( +|$)/', $plain, $item) === 1) {
+				$ordered = ($item[2] ?? '') !== '';
+				$kind = $ordered ? $item[3] : ($item[4] ?? '');
+				$start = (int)($item[2] ?? 0);
+				$spaces = strlen($item[5] ?? '');
+				$content = strlen($item[0]) - $spaces + ($spaces >= 1 && $spaces <= 4 ? $spaces : 1);
+				// Only a 1 with text breaks into running text; a line left of the item's text ends that item instead.
+				$inText = $afterText && ($open === [] || $indent >= $open[count($open) - 1]['content']);
+				while ($open !== [] && $indent < $open[count($open) - 1]['base']) {
+					array_pop($open);
+				}
+				$top = $open === [] ? null : $open[count($open) - 1];
+				$base = $top === null ? 0 : ($indent >= $top['content'] ? $top['content'] : $top['base']);
+				// Four spaces past where an item may start is code or running text, as on the page.
+				$sibling = $top !== null && $indent < $top['content'] && $top['kind'] === $kind && $indent - $base < 4;
+				$starts = !$sibling && $indent - $base < 4 && !($inText && (($ordered && $start !== 1) || $spaces === 0));
+				$number = null;
+				if ($top !== null && $sibling) {
+					$number = $top['next'];
+					array_pop($open);
+					$open[] = ['base' => $top['base'], 'content' => $content, 'kind' => $kind, 'next' => $number + 1];
+				} elseif ($starts) {
+					if ($top !== null && $indent < $top['content']) {
+						array_pop($open);
+					}
+					$open[] = ['base' => $base, 'content' => $content, 'kind' => $kind, 'next' => $start + 1];
+					$number = $start;
+				}
+				if ($number !== null) {
+					if ($ordered) {
+						$lines[$n] = $prefix . (string)preg_replace('/^(\s*)\d{1,9}/', '${1}' . $number, $text, 1);
+					}
+					// An empty item, or one that opens with code, has no text for the next line to carry on.
+					$afterText = $spaces >= 1 && $spaces <= 4;
+					continue;
+				}
+			}
+			$heading = preg_match('/^ {0,3}#{1,6}(\s|$)/', $plain) === 1;
+			if (!$afterText || $heading) {
+				// Not carried on from the line before: only text indented under an item stays in its list.
+				$open = self::within($open, $indent);
+			}
+			// Indented four past the list, a line that carries nothing on is code, which no item breaks into.
+			$code = !$afterText && $indent - ($open === [] ? 0 : $open[count($open) - 1]['content']) >= 4;
+			$afterText = !$heading && !$code;
+		}
+		return implode("\n", $lines);
+	}
+
+	/**
+	 * @param list<array{base: int, content: int, kind: string, next: int}> $open
+	 * @return list<array{base: int, content: int, kind: string, next: int}> the lists a line this far in is still part of
+	 */
+	private static function within(array $open, int $indent): array {
+		while ($open !== [] && $indent < $open[count($open) - 1]['content']) {
+			array_pop($open);
+		}
+		return $open;
 	}
 
 	/** @param \Closure(mixed): string $piped */

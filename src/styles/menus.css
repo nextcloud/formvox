@@ -1,0 +1,10 @@
+/* NcActions moves the focus into a menu when its fade ends, and reduced motion leaves no fade to end */
+@media (prefers-reduced-motion: reduce) {
+  .v-popper__popper.action-item__popper {
+    transition: opacity 1ms !important;
+  }
+}
+
+[data-theme-reduced-motion] .v-popper__popper.action-item__popper {
+  transition: opacity 1ms !important;
+}

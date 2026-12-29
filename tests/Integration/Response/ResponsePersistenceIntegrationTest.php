@@ -292,6 +292,59 @@ class ResponsePersistenceIntegrationTest extends IntegrationTestCase {
 		$this->assertSame(0, $this->lockRowCount($fileId));
 	}
 
+	/**
+	 * What the API's error table names: not open yet is 403 with when it opens, full is 409 in the owner's words; an API
+	 * response is never "already answered", as no person stands behind it.
+	 */
+	public function testTheApiTellsWhyItRefusesAResponse(): void {
+		$api = ['id' => 'k1', 'name' => 'CRM'];
+		$refusal = function (\Closure $submit): array {
+			try {
+				$submit();
+				return ['taken'];
+			} catch (ResponseRefusedException $e) {
+				return [$e->getStatus(), $e->getReason(), array_keys($e->getData()), $e->getMessage()];
+			}
+		};
+		$opens = $this->writeFormFile($this->userFolder, 'Opens Later', [
+			'settings' => ['allow_multiple' => true, 'share_starts_at' => '2999-01-01T00:00:00Z'],
+			'questions' => [['id' => 'q', 'type' => 'text', 'question' => 'Q']],
+		]);
+		$full = $this->writeFormFile($this->userFolder, 'Full', [
+			'settings' => ['allow_multiple' => true, 'max_responses' => 1, 'limit_message' => 'All seats are taken'],
+			'questions' => [['id' => 'q', 'type' => 'text', 'question' => 'Q']],
+		]);
+		$once = $this->writeFormFile($this->userFolder, 'Once', [
+			'settings' => ['allow_multiple' => false],
+			'questions' => [['id' => 'q', 'type' => 'text', 'question' => 'Q']],
+		]);
+		$submit = fn (File $file, string $answer) => fn () => $this->responses()->submitViaApi($file->getId(), $file, $this->readFormFromStorage($file), ['q' => $answer], $api);
+
+		$this->assertSame([403, 'form_not_open', ['opensAt'], 'This form is not yet open'], $refusal($submit($opens, 'early')));
+		$this->assertSame(['taken'], $refusal($submit($full, 'first')));
+		$this->assertSame([409, 'form_full', [], 'All seats are taken'], $refusal($submit($full, 'second')));
+		$this->assertSame([['taken'], ['taken']], [$refusal($submit($once, 'one')), $refusal($submit($once, 'two'))]);
+	}
+
+	/** A required question cleared on a closed form: the answers are checked first, so 400, not 410. */
+	public function testAnApiChangeThatClearsARequiredQuestionOnAClosedFormIsAnInvalidAnswer(): void {
+		$file = $this->writeFormFile($this->userFolder, 'Cleared After Closing', [
+			'questions' => [['id' => 'q', 'type' => 'text', 'question' => 'Q', 'required' => true]],
+			'responses' => [['id' => 'r1', 'submitted_at' => date('c'), 'answers' => ['q' => 'before']]],
+		]);
+		$fileId = $file->getId();
+		$form = Server::get(FormRepository::class)->readForm($file);
+		Server::get(FormRepository::class)->update($fileId, ['settings' => ['share_expires_at' => '2001-01-01T00:00:00Z']]);
+
+		try {
+			$this->responses()->updateViaApi($fileId, $file, $form, 'r1', ['q' => ''], ['id' => 'k1']);
+			$this->fail('A required question was cleared');
+		} catch (InvalidAnswerException $e) {
+			$this->assertSame('q', $e->questionId);
+		}
+		$this->assertSame('before', $this->load($fileId)['responses'][0]['answers']['q']);
+	}
+
 	/** A response keeps its own place in a full option when changed, but cannot move into one (Q7). */
 	public function testAnApiChangeKeepsItsPlaceButCannotTakeAFullOption(): void {
 		$file = $this->writeFormFile($this->userFolder, 'Full Slots', [

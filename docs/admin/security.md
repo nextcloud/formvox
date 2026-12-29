@@ -45,6 +45,40 @@ Add a password to public forms:
 - Change passwords periodically
 - Don't include password in the same message as the link
 
+### Who may create a public link
+
+Since 1.6.0, FormVox follows Nextcloud's settings for public links, the same settings as
+for a public share in Files. Only someone whom Nextcloud allows to create link shares can
+create a form's response link, or replace it with a new one. Under **Administration
+settings → Sharing**, that takes:
+
+- **Allow users to share via link and emails** switched on;
+- the person not in a group under **Exclude groups from creating link shares**;
+- under **Limit sharing based on groups**: the person not in an excluded group, or, with
+  an allow list, in an allowed group.
+
+Otherwise **Create response link** answers *Public links are not allowed*, and **Replace
+with a new link** fails. Before 1.6.0, FormVox did not check these settings, so the
+message can appear for the first time after the update.
+
+FormVox looks only at the person who creates or replaces the link, not at the
+respondents. To keep public links closed for most accounts, allow them only for the
+groups that manage forms. This also applies to forms that ask respondents to log in, or
+that restrict the link to users or groups: respondents reach those through the response
+link as well.
+
+The configuration presets (`config_preset`) do not change these settings. To read them
+on the command line:
+
+```bash
+occ config:app:get core shareapi_allow_links
+occ config:app:get core shareapi_allow_links_exclude_groups
+occ config:app:get core shareapi_exclude_groups
+occ config:app:get core shareapi_exclude_groups_list
+```
+
+An empty result means the default: link shares allowed, and no groups excluded.
+
 ### Link passwords required by Nextcloud
 
 Since 1.6.0, FormVox follows Nextcloud's rules for passwords on public links, the
@@ -127,42 +161,83 @@ Protect against spam and abuse.
 
 ### Submission Rate Limits
 
-For public forms:
-- Maximum submissions per minute
-- Per-IP tracking
-- Automatic blocking of rapid submissions
+The same limits hold for every form; a form has no setting of its own:
+- **Per network:** Nextcloud's rate limiter takes at most 25,000 submits an hour from one network, which is one IPv4
+  address or one IPv6 /56, signed in or not. File uploads: 2,500 an hour per network.
+- **Respondents who are not signed in** solve a proof-of-work puzzle (ALTCHA) in their browser for each submit. Each
+  browser does its own work, so many people behind one school network do not block each other. The puzzle gets
+  harder for a form that gets more than 1,500 submits an hour, and again above 10,000.
+- **Signed-in respondents** solve no puzzle. Where they type an address for their confirmation other than their
+  account's own, each submit also counts towards 25,000 an hour per account.
 
 ### Configuration
 
-Rate limits are configured per-form:
-1. Open form settings → Security
-2. Set **Max submissions per minute**
-3. Default: 10 per minute
+The limits work through Nextcloud's rate limiting, which is on unless `ratelimit.protection.enabled` is `false` in
+`config.php`. It counts in Redis when that is Nextcloud's distributed memory cache, otherwise in the database. An
+administrator can change the per-network number for submits with `ratelimit_overwrite` for the route
+`formvox.public.submit`; the per-account number stays 25,000.
 
 ### Blocked Requests
 
-When rate limited:
-- User sees a friendly error message
-- Must wait before retrying
-- Legitimate users rarely affected
+Above a limit Nextcloud answers `429` and nothing is stored; the form says "Failed to submit response" and the
+respondent can try again later. A submit without a valid puzzle answer is refused with "Challenge verification failed.
+Please refresh the page."
 
-## Duplicate Prevention
+### Refused submissions in the log
 
-### Methods
+To find out why respondents are turned away, FormVox can write one line at debug level for each public submission or
+upload that is refused for good: the form's file id and the reason code `form_not_open`, `form_closed`, `form_full`,
+`already_answered` or `forbidden`. A wrong answer, a refused file, a missing link password, a failed anti-spam check, a
+session that ended (`login_required`) and a rate limit get no line, as an accepted answer often follows those within a
+minute and could be matched to it by time. An accepted submission is never logged, and FormVox puts no answers, response ids, keys or
+e-mail addresses in the line. Nextcloud adds the address, browser, account, time and the request's URL, which holds
+the link's share token.
 
-Prevent multiple submissions from the same person:
+The line is only written at log level debug. Turn it on for FormVox alone, and only briefly while you look into a
+problem, by adding to `config.php`:
 
-| Method | How It Works | Limitations |
-|--------|--------------|-------------|
-| Browser fingerprint | Tracks browser/device | Can be bypassed |
-| Nextcloud user | One per logged-in user | Requires login |
-| Cookie-based | Stores submission cookie | Cleared by user |
+```php
+'log.condition' => [
+    'apps' => ['formvox'],
+],
+```
 
-### Configuration
+Remove it again afterwards. **Never set the whole of Nextcloud to debug** (`loglevel` 0) for this: Nextcloud's own
+debug messages, such as stack traces of database reads, then contain the answers, the response id and the account key
+next to the account and address.
 
-1. Open form settings → Submission
-2. Enable **Prevent duplicates**
-3. Choose method
+## One Answer per Person
+
+With **Allow multiple submissions** off, what counts as one person depends on whether respondents sign in:
+
+| Form | A second answer |
+|------|-----------------|
+| Anonymous, without login | The server does not recognise a repeat and keeps nothing of the network or browser. After an answer the browser remembers that it answered this form: only the form and the day, in the browser's local storage, never sent to the server. Opened again in that browser, the form says *You have already filled in this form in this browser.* with a button **Send another answer**. Another browser, a private window or cleared site data shows the form as usual. Browsers keep an embedded form's storage per site that embeds it, so a form answered through the link and opened again on a page that embeds it (or the other way round) shows the form. |
+| Anonymous, with **Require login to respond** or restricted to users or groups | One answer per account. FormVox records that an account answered as a keyed value (an HMAC of the form and the account, with the server's `secret`) in a separate list that holds only the form and that value, with no response and no time. The answer itself holds nothing that points at the account. |
+| Not anonymous | One answer per account; the response records who answered. |
+
+The list lives in the table `formvox_keys`, as rows of kind `a` with rid `-` and created `0`, next to the form's other
+keys; look there for an audit or a data request. The value is the HMAC, or its hash where it is longer than the
+column, so it names no account by itself. The list is also kept when several answers are allowed, so a form that stops
+allowing them knows who answered.
+Deleting one response does not let its account answer again, as the list cannot tell which value was theirs; deleting
+all responses lets everyone answer again.
+
+What lies outside FormVox can still tell when someone answered, and so tie an account to an answer: the database's
+own row order and transaction records (such as SQLite's row ids or PostgreSQL's), backups, and the web server's access
+log. Keep those as short as you need them on forms where anonymity matters.
+
+### Before 1.6.1
+
+Until 1.6.1 an anonymous form without login recognised a repeat by a keyed value of the network address and browser
+(User-Agent). Behind one company or school address with the same browser everyone after the first was refused
+([#176](https://github.com/nextcloud/formvox/issues/176)). That check is gone; the values it stored stay with the old
+responses, and nothing reads them any more.
+
+An anonymous form with login kept the account's keyed value next to each answer. Answers given before 1.6.1 keep it
+there: someone with the database and `config.php` can still work out which account gave such an answer. The value still
+counts, so those respondents stay recognised. Deleting such an answer removes its value too, so that account may answer
+again, as before; deleting all responses of the form removes them all.
 
 ## Data Protection
 
@@ -235,18 +310,54 @@ PHP-FPM/the web server for the new value to take effect.
 
 ## Audit Logging
 
+### In Nextcloud's audit log
+
+With Nextcloud's **Auditing / Logging** app (`admin_audit`) enabled, FormVox writes a line to the audit log
+(`audit.log` in the data directory, unless `logfile_audit` in `config.php` says otherwise) when someone:
+
+- creates or deletes an API key of a form;
+- creates a webhook, changes its URL, turns it on or off, or deletes it;
+- creates or revokes a form's public link, sets or removes its password, or replaces it with a new link;
+- deletes all responses of a form, with how many there were;
+- saves the embed domains, the Microsoft Forms import settings, telemetry or the license key;
+- turns the PDF with the confirmation email for anonymous respondents on or off, or loading external images.
+
+Each line names the account that did it and, for a form, its file id. Secrets never go in: no API key, webhook
+secret, link password, share token, client secret or license key, and of a webhook URL only its host. Deleting a
+single response and users connecting their own Microsoft account get no line.
+
+Nextcloud writes the audit log at log level info, so at the default `loglevel` of 2 the file stays empty. Either set
+`loglevel` in `config.php` to 1 (info), which also makes `nextcloud.log` more verbose, or keep it and let only the
+audit log through, as Nextcloud's admin manual suggests:
+
+```php
+'log.condition' => [
+    'apps' => ['admin_audit'],
+],
+```
+
+This raises the level for messages of the `admin_audit` app only; the rest of `nextcloud.log` stays at its level. If
+`config.php` already has a `log.condition`, add `admin_audit` to its `apps` list.
+
+A setting changed with `occ config:app:set` does not pass FormVox: Nextcloud's audit log then holds the command as
+typed, value included, so set the license key in the administration settings instead.
+
 ### What's Logged
 
-FormVox logs security-relevant events:
-- Form creation/deletion
-- Permission changes
-- Public link creation
-- Failed authentication attempts
+The audit log lines above are all that FormVox itself records about what people do. Besides them:
+
+- A form is a file, so creating, changing and deleting one are file actions, which Nextcloud's audit log records
+  itself, as for any file. Sharing a form is a Nextcloud share, which it records too.
+- A wrong link password gets no line; it counts towards Nextcloud's brute-force protection, which slows down further
+  tries from that address.
+- In `nextcloud.log` FormVox writes errors and warnings, and at debug level the refused submissions described under
+  [Refused submissions in the log](#refused-submissions-in-the-log).
 
 ### Viewing Logs
 
-Check Nextcloud's log file:
+FormVox's lines in the audit log, and its messages in Nextcloud's log file:
 ```bash
+grep '/apps/formvox/' /path/to/nextcloud/data/audit.log
 tail -f /path/to/nextcloud/data/nextcloud.log | grep formvox
 ```
 
@@ -259,6 +370,7 @@ tail -f /path/to/nextcloud/data/nextcloud.log | grep formvox
 3. **Monitor usage** - Check for unusual activity
 4. **Enable HTTPS** - Always use encrypted connections
 5. **Strong passwords** - Enforce password policies
+6. **External images** - Leave *Allow loading external images* off unless forms need images hosted elsewhere; see [Configuration](configuration.md#external-images)
 
 ### For Form Creators
 
@@ -270,10 +382,10 @@ tail -f /path/to/nextcloud/data/nextcloud.log | grep formvox
 
 ### For Public Forms
 
-1. **Rate limiting** - Always enable
+1. **Rate limiting** - Leave Nextcloud's rate limiting on (the default)
 2. **Expiration** - Set reasonable timeframes
 3. **Passwords** - Use for sensitive content
-4. **CAPTCHA** - Consider for high-traffic forms (if available)
+4. **Anti-spam puzzle** - Always on for respondents who are not signed in; nothing to set
 
 ## Incident Response
 
@@ -291,7 +403,7 @@ If you suspect unauthorized access:
 
 If a form is being abused:
 
-1. **Enable rate limiting** - Reduce submissions per minute
+1. **Lower the limit** - Set a lower per-network number for `formvox.public.submit` with `ratelimit_overwrite`
 2. **Add password** - Require authentication
 3. **Restrict access** - Limit to known users
 4. **Delete spam** - Remove unwanted responses

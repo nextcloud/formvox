@@ -85,11 +85,13 @@ class FormSchemaValidator {
 	/**
 	 * The form as it may be stored: leftovers removed and a repeated question id renamed, or refused.
 	 *
+	 * @param array|null $before the form as stored, when this writes over one: none of its questions is left out
+	 * @param bool $withQuestions whether this write sends the questions: only then are its e-mail questions tidied
 	 * @throws FormValidationException
 	 */
-	public function check(array $form): array {
+	public function check(array $form, ?array $before = null, bool $withQuestions = true): array {
 		$cleaned = [];
-		$form = $this->clean($form, $cleaned);
+		$form = $this->clean($form, $cleaned, $before, $withQuestions);
 		$errors = $this->errors($form);
 		if ($errors !== []) {
 			throw FormValidationException::withErrors($errors);
@@ -105,7 +107,7 @@ class FormSchemaValidator {
 	/**
 	 * @param list<string> $cleaned what was removed, for the log
 	 */
-	private function clean(array $form, array &$cleaned): array {
+	private function clean(array $form, array &$cleaned, ?array $before, bool $withQuestions): array {
 		if (isset($form['descriptionAlign']) && !in_array($form['descriptionAlign'], self::ALIGNMENTS, true)) {
 			$form['descriptionAlign'] = 'left';
 			$cleaned[] = 'descriptionAlign';
@@ -117,6 +119,10 @@ class FormSchemaValidator {
 				if (is_array($q)) {
 					$form['questions'][$i] = $this->cleanQuestion($q, $cleaned);
 				}
+			}
+			// Before the pages are cleaned, so a left-out question goes from its page too.
+			if ($withQuestions) {
+				$form = RespondentEmailField::keepOne($form, $before, $cleaned);
 			}
 			$form = $this->cleanSections($form, $cleaned);
 		}

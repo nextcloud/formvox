@@ -249,11 +249,12 @@ class FormRepository {
 		// $allowedFields, so the live responses array read here is kept intact.
 		// A version for a change to the form; marking it a favourite is none.
 		$isChange = array_diff_key($data, ['favorite' => true]) !== [];
-		$form = $this->lockManager->mutateFormFileWithLock($file, function (array &$form) use ($data, $expectedRevision, $saveId) {
+		$form = $this->lockManager->mutateFormFileWithLock($file, function (array &$form) use ($fileId, $data, $expectedRevision, $saveId) {
 			// Checked under the lock, against what is stored now.
 			if ($expectedRevision !== null && FormRevision::of($form) !== $expectedRevision) {
 				throw RequestException::changedElsewhere();
 			}
+			$before = $form;
 			// Update allowed fields
 			// Use array_key_exists instead of isset to allow null values (e.g., branding: null)
 			// Responses and _index are written by the server only: _index feeds the capacity counts.
@@ -299,8 +300,13 @@ class FormRepository {
 				unset($form['settings']['share_password']);
 			}
 
+			// Its e-mail questions are tidied only on a save that sends them: otherwise they would change under an open editor.
+			$withQuestions = array_key_exists('questions', $data);
 			// The whole merged form, so a page edit is checked against the questions it names (V5). A refusal aborts the write.
-			$form = $this->schema->check($form);
+			$form = $this->schema->check($form, $before, $withQuestions);
+			if ($withQuestions) {
+				$form = $this->withoutUnansweredRetired($fileId, $form);
+			}
 			if ($saveId !== null) {
 				// With the revision it made: adopted only while no change, from any writer, came after it (review of 3b-4e).
 				$form[FormRevision::LAST_SAVE] = ['id' => $saveId, 'revision' => FormRevision::of($form)];
@@ -328,6 +334,20 @@ class FormRepository {
 			}
 		}
 
+		return $form;
+	}
+
+	/** Retired e-mail questions no response answered are left out; an answer keeps one, also a doubtful one. */
+	private function withoutUnansweredRetired(int $fileId, array $form): array {
+		$stored = $this->stored($fileId);
+		$responses = is_array($form['responses'] ?? null) ? $form['responses'] : [];
+		$dropped = [];
+		$form = RespondentEmailField::withoutUnanswered($form, fn (string $id): bool => $stored !== null
+			? $this->responses->answered($stored->id, $id)
+			: RespondentEmailField::answeredIn($responses, $id), $dropped);
+		if ($dropped !== []) {
+			$this->logger->info('FormVox: left out unanswered retired e-mail questions on save', ['app' => Application::APP_ID, 'form' => $form['id'] ?? null, 'questions' => $dropped]);
+		}
 		return $form;
 	}
 

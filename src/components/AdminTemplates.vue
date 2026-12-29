@@ -27,7 +27,7 @@
           class="title-input"
         />
         <NcButton
-          type="primary"
+          variant="primary"
           :disabled="!snapshotFormId || saving"
           @click="snapshotTemplate"
         >
@@ -64,7 +64,7 @@
             <td>{{ tpl.questionCount }}</td>
             <td class="muted">{{ formatDate(tpl.createdAt) }}</td>
             <td>
-              <NcButton type="tertiary" @click="removeTemplate(tpl.id)">
+              <NcButton variant="tertiary" @click="removeTemplate(tpl.id)">
                 <template #icon>
                   <CloseIcon :size="18" />
                 </template>

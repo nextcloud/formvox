@@ -45,6 +45,7 @@
 				<referencedClass name="OCA\Files_Versions\Versions\IVersionManager" />
 				<referencedClass name="OCA\Files_Versions\Events\CreateVersionEvent" />
 				<referencedClass name="OCA\Files_Versions\Versions\INeedSyncVersionBackend" />
+				<referencedClass name="OCA\Files_Versions\Versions\LegacyVersionsBackend" />
 				<referencedClass name="OCA\Files_Trashbin\Trash\ITrashManager" />
 				<referencedClass name="OCA\Files_Trashbin\Trash\ITrashItem" />
 				<referencedClass name="OCA\Files\Event\LoadAdditionalScriptsEvent" />

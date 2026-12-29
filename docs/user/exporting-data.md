@@ -93,9 +93,12 @@ A PDF is named `{title}_{date}_{response id}.pdf`, for example `Registration_202
 download, the ZIP and the confirmation email. The title is written in plain letters (ä becomes ae, é becomes e).
 
 A response's PDF is made once and kept, so it stays the same document after you change the form's questions. To send it
-to respondents, switch on **Attach a PDF of the response** under the confirmation email in the share dialog. Respondents
-who are signed in get it at their account's e-mail address. A PDF larger than 8 MiB stays behind; the confirmation goes
-without it.
+to respondents, switch on **Attach a PDF of the response** under the confirmation email in the share dialog. On a form
+that records who answered, respondents get it at their account's e-mail address, unless they give another address in the
+form's own question marked as their e-mail. On a form that stores answers anonymously, it goes to the address typed in
+the form, also by a signed-in respondent. A typed address gets the PDF only where the administrator allows it, unless it
+is the signed-in respondent's own account address. A PDF larger than 8 MiB stays behind; the confirmation goes without
+it.
 
 ## How to Export
 

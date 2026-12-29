@@ -31,7 +31,7 @@ for ($i = 0; $i < (int)$count; $i++) {
 	try {
 		Server::get(ResponsePersistenceService::class)->appendResponsePublic((int)$fileId, [
 			'id' => $id, 'submitted_at' => date('c'),
-			'respondent' => ['type' => 'anonymous', 'fingerprint' => 'v2:' . bin2hex(random_bytes(32))],
+			'respondent' => ['type' => 'anonymous'],
 			'answers' => ['q1' => "worker $worker answer $i", 'slot' => $i % 2 === 0 ? 'opt1' : 'opt2'],
 		]);
 		$result['ok'][] = $id;

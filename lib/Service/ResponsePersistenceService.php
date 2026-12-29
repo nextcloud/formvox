@@ -37,8 +37,12 @@ class ResponsePersistenceService {
 	 * @param list<string> $effects what it sets off (ResponseOutbox)
 	 * @param string|null $submissionId the fill as recognised (SubmissionIds::of): a retry of a stored one returns that one
 	 */
-	/** @param string|null $account the signed-in respondent's account, whose address the confirmation goes to */
-	public function appendResponsePublic(int $fileId, array $response, array $effects = [], string $language = '', ?string $submissionId = null, bool $signedIn = false, ?string $account = null): array {
+	/**
+	 * @param string|null $account the signed-in respondent's account, whose address the confirmation goes to
+	 * @param string|null $target where their confirmation goes, settled at submit (ConfirmationMail::target())
+	 * @param string|null $participant the account's key on a form that counts per account (ResponseStore::add)
+	 */
+	public function appendResponsePublic(int $fileId, array $response, array $effects = [], string $language = '', ?string $submissionId = null, bool $signedIn = false, ?string $account = null, ?string $target = null, ?string $participant = null): array {
 		$stored = $this->forms->byFileId($fileId) ?? $this->converter->convert($this->fileLocator->getFileByIdPublic($fileId));
 		try {
 			$file = $this->fileLocator->getFileByIdPublic($fileId);
@@ -46,7 +50,7 @@ class ResponsePersistenceService {
 			// Moved during this request: Nextcloud still remembers the old place.
 			$file = $this->fileLocator->findAgain($fileId, false);
 		}
-		return $this->appendStored($stored, $file, $response, $effects, $language, $submissionId, $signedIn, true, $account);
+		return $this->appendStored($stored, $file, $response, $effects, $language, $submissionId, $signedIn, true, $account, $target, $participant);
 	}
 
 	/** The form's row; a form file moves into the database first, so every write goes there (FormConverter). */
@@ -57,10 +61,10 @@ class ResponsePersistenceService {
 	/**
 	 * @param list<string> $effects
 	 */
-	private function appendStored(StoredForm $stored, File $file, array $response, array $effects, string $language, ?string $submissionId, bool $signedIn, bool $applyRules = true, ?string $account = null): array {
+	private function appendStored(StoredForm $stored, File $file, array $response, array $effects, string $language, ?string $submissionId, bool $signedIn, bool $applyRules = true, ?string $account = null, ?string $target = null, ?string $participant = null): array {
 		$form = $this->reader->read($file);
-		$entry = self::outboxEntry($form, $response, $effects, $language, ResponseOutbox::CREATED, $signedIn, $account);
-		[$response, $new] = $this->responses->add($stored, $form, $response, $entry, $submissionId, $applyRules);
+		$entry = self::outboxEntry($form, $response, $effects, $language, ResponseOutbox::CREATED, $signedIn, $account, $target);
+		[$response, $new] = $this->responses->add($stored, $form, $response, $entry, $submissionId, $applyRules, $participant);
 		if ($entry !== null || !$new) {
 			// A retry of a stored fill: what its first try set off may still wait.
 			$this->outbox->schedule((int)$file->getId());
@@ -73,9 +77,9 @@ class ResponsePersistenceService {
 	 *
 	 * @param list<string> $effects
 	 */
-	private static function outboxEntry(array $form, array $response, array $effects, string $language, string $event, bool $signedIn = false, ?string $account = null): ?array {
+	private static function outboxEntry(array $form, array $response, array $effects, string $language, string $event, bool $signedIn = false, ?string $account = null, ?string $target = null): ?array {
 		unset($form[ResponseOutbox::KEY]);
-		if (!ResponseOutbox::add($form, $response, $effects, $language, $event, $signedIn, $account)) {
+		if (!ResponseOutbox::add($form, $response, $effects, $language, $event, $signedIn, $account, $target)) {
 			return null;
 		}
 		return $form[ResponseOutbox::KEY][0];
@@ -129,10 +133,11 @@ class ResponsePersistenceService {
 	 * back. The change is held to the form's rules, and files the response no longer names are removed (L32).
 	 *
 	 * @param callable(array): array $change gets the stored response, returns the new one
+	 * @param array $sent the answers as the caller sent them, before they were checked (ResponseRules::assertChange)
 	 * @return array the changed response
 	 * @throws NotFoundException|ResponseRefusedException|InvalidAnswerException
 	 */
-	public function update(File $file, string $responseId, callable $change): array {
+	public function update(File $file, string $responseId, callable $change, array $sent = []): array {
 		$stored = $this->storedOrConverted($file);
 		$form = $this->reader->read($file);
 		$queued = false;
@@ -140,7 +145,7 @@ class ResponsePersistenceService {
 			$entry = self::outboxEntry($form, $changed, [ResponseOutbox::WEBHOOKS], '', ResponseOutbox::UPDATED);
 			$queued = $entry !== null;
 			return $entry;
-		});
+		}, $sent);
 		if ($queued) {
 			$this->outbox->schedule((int)$file->getId());
 		}

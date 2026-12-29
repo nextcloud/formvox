@@ -189,22 +189,21 @@ De header-afbeelding moet PNG, JPEG, GIF of WebP zijn, hooguit 2 MB.
 
 Elk formulier kan zijn eigen branding hebben, of overerven van organisatie-defaults.
 
-## Duplicaten voorkomen
+## Eén antwoord per persoon
 
-Voorkom dat gebruikers meerdere antwoorden indienen.
+Zet **Meerdere inzendingen toestaan** in het deelvenster uit voor één antwoord per persoon. Wat dat betekent hangt af
+van of invullers inloggen:
 
-### Methodes
+- **Anoniem, zonder inloggen:** FormVox kan mensen niet uit elkaar houden, dus collega's op één netwerk antwoorden
+  gewoon elk. De browser onthoudt dat hij een antwoord stuurde: opnieuw geopend in die browser zegt het formulier *Je
+  hebt dit formulier in deze browser al ingevuld.* met een knop **Nog een antwoord versturen**. Een ingesloten
+  formulier wordt los van de link onthouden. Het deelvenster zegt dit onder de schakelaar.
+- **Anoniem, met Inloggen vereist om te reageren of beperkt tot gebruikers of groepen:** één antwoord per account. Wie
+  wat antwoordde, blijft anoniem voor antwoorden sinds 1.6.1; zie [Voor 1.6.1](../admin/security.nl.md#voor-161) voor
+  oudere.
+- **Niet anoniem:** één antwoord per account; het antwoord laat zien wie antwoordde.
 
-- **Browser-fingerprint** — detecteer dezelfde browser/device
-- **Nextcloud-gebruiker** — één inzending per ingelogde gebruiker
-- **E-mail-verificatie** — vereist e-mail-bevestiging
-
-### Instellingen
-
-1. Open formulier-instellingen
-2. Onder **Inzending-instellingen**
-3. Schakel duplicaten-preventie in
-4. Kies de methode
+Zie [Eén antwoord per persoon](../admin/security.nl.md#eén-antwoord-per-persoon) voor hoe dit wordt bewaard.
 
 ## Rate limiting
 

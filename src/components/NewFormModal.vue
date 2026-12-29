@@ -1,5 +1,5 @@
 <template>
-  <NcModal :can-close="!creating" @close="onCloseAttempt">
+  <NcModal :no-close="creating && !isAi" @close="onCloseAttempt">
     <div class="new-form-modal">
       <h2>{{ t('formvox', 'Create new form') }}</h2>
 
@@ -30,7 +30,7 @@
         />
 
         <div v-if="aiAllowSourceUpload" class="ai-source-row">
-          <NcButton type="secondary" :disabled="creating" @click="pickSourceFile">
+          <NcButton variant="secondary" :disabled="creating" @click="pickSourceFile">
             <template #icon>
               <PaperclipIcon :size="18" />
             </template>
@@ -62,18 +62,18 @@
             <FolderIcon :size="20" />
             <span class="location-path">{{ selectedPath || '/' }}</span>
           </div>
-          <NcButton type="secondary" @click="pickFolder">
+          <NcButton variant="secondary" @click="pickFolder">
             <!-- TRANSLATORS: Verb: button that opens the folder picker -->
             {{ t('formvox', 'Choose folder') }}
           </NcButton>
         </div>
       </div>
 
-      <div class="actions">
-        <NcButton :disabled="creating" @click="$emit('close')">
+      <div class="new-form-modal__actions">
+        <NcButton :disabled="creating && !isAi" @click="onCloseAttempt">
           {{ t('formvox', 'Cancel') }}
         </NcButton>
-        <NcButton type="primary" :disabled="!canSubmit" @click="create">
+        <NcButton variant="primary" :disabled="!canSubmit" @click="create">
           <template v-if="creating" #icon>
             <NcLoadingIcon :size="20" />
           </template>
@@ -302,6 +302,10 @@ export default {
       }
     };
 
+    // Closing while the AI works leaves it to the notification, as the 5-minute cap below does.
+    let leftToNotification = false;
+    let stopPolling = () => {};
+
     const runAiFlow = async () => {
       // Schedule task. Returns immediately with the task id.
       let taskId = null;
@@ -318,6 +322,7 @@ export default {
         taskId = resp.data?.taskId;
       } catch (err) {
         aiError.value = err.response?.data?.error || t('formvox', 'AI generation failed. Try a different description.');
+        if (leftToNotification) showError(aiError.value);
         creating.value = false;
         try { sessionStorage.removeItem('formvox_ai_generating'); } catch (e) { /* ignore */ }
         window.dispatchEvent(new CustomEvent('formvox-ai-state-change'));
@@ -325,6 +330,7 @@ export default {
       }
       if (!taskId) {
         aiError.value = t('formvox', 'AI generation failed. No task returned.');
+        if (leftToNotification) showError(aiError.value);
         creating.value = false;
         try { sessionStorage.removeItem('formvox_ai_generating'); } catch (e) { /* ignore */ }
         window.dispatchEvent(new CustomEvent('formvox-ai-state-change'));
@@ -333,6 +339,7 @@ export default {
 
       // Poll the task status every 2 seconds (matching nextcloud/assistant).
       // Stop after 5 minutes regardless — at that point the user can come back later.
+      if (leftToNotification) return;
       const maxPolls = 150;
       let polls = 0;
       const interval = setInterval(async () => {
@@ -376,10 +383,20 @@ export default {
           // the maxPolls cap above will eventually close the modal cleanly.
         }
       }, 2000);
+      stopPolling = () => clearInterval(interval);
     };
 
     const onCloseAttempt = () => {
-      if (!creating.value) emit('close');
+      if (!creating.value) {
+        emit('close');
+      } else if (isAi.value) {
+        // The task runs on without the dialog, and its notification brings the form.
+        leftToNotification = true;
+        stopPolling();
+        creating.value = false;
+        showSuccess(t('formvox', 'AI is still generating. You will be notified when ready.'));
+        emit('close');
+      }
     };
 
     return {
@@ -548,7 +565,7 @@ export default {
     }
   }
 
-  .actions {
+  &__actions {
     display: flex;
     justify-content: flex-end;
     gap: 10px;

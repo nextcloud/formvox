@@ -33,9 +33,9 @@ class FormSanitizer {
 		'webhooks' => ['id', 'name', 'url', 'events', 'enabled', 'created_at', 'created_by', 'updated_at', 'updated_by'],
 	];
 
-	/** What an anonymous visitor's page needs. */
+	/** What an anonymous visitor's page needs; sendConfirmationEmail tells it whether to ask for an address (FormLogic). */
 	private const PUBLIC_FIELDS = ['title', 'description', 'descriptionAlign', 'questions', 'pages'];
-	private const PUBLIC_SETTINGS = ['anonymous', 'allow_multiple', 'require_login', 'max_responses', 'limit_message'];
+	private const PUBLIC_SETTINGS = ['anonymous', 'allow_multiple', 'require_login', 'max_responses', 'limit_message', 'sendConfirmationEmail'];
 
 	/** A template: the form without its link, people, integrations, dates, branding or responses. */
 	private const TEMPLATE_FIELDS = ['title', 'description', 'descriptionAlign', 'questions', 'pages'];
@@ -87,7 +87,8 @@ class FormSanitizer {
 		// Only for the PDF: on an anonymous response they could tell who answered.
 		unset($response['language'], $response['timezone']);
 		if ($form !== null && is_array($response['answers'] ?? null)) {
-			$hidden = $this->logic->analyse($form, $response['answers'])['hidden'];
+			// A retired question is no part of the form any more: not one that did not apply, and its old answer stays.
+			$hidden = array_diff_key($this->logic->analyse($form, $response['answers'])['hidden'], $this->logic->retired($form));
 			$response['applicable_answers'] = array_diff_key($response['answers'], $hidden);
 			// A hidden section counts as hidden too, but an integration asks about questions; ids are strings,
 			// also where PHP made them numbers as keys.
@@ -116,6 +117,8 @@ class FormSanitizer {
 	public function forPublic(array $form): array {
 		$public = $this->only($form, self::PUBLIC_FIELDS);
 		$public['settings'] = $this->only(is_array($form['settings'] ?? null) ? $form['settings'] : [], self::PUBLIC_SETTINGS);
+		// Whether only some may answer, not who: the page reminds a browser of an earlier answer only where nobody signs in.
+		$public['settings']['restricted'] = FormLogic::isRestricted($form);
 		if (is_array($public['questions'] ?? null)) {
 			$public['questions'] = array_map(fn ($question) => $this->withoutScores($question), $public['questions']);
 		}

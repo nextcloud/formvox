@@ -11,7 +11,7 @@
 					<FormIcon :size="64" />
 					<h2>{{ t('formvox', 'No forms yet') }}</h2>
 					<p>{{ t('formvox', 'Create your first form to get started.') }}</p>
-					<NcButton type="primary" @click="showNewFormModal = true">
+					<NcButton variant="primary" @click="showNewFormModal = true">
 						<!-- TRANSLATORS: Verb: button -->
 						{{ t('formvox', 'Create form') }}
 					</NcButton>
@@ -38,7 +38,7 @@
 							</span>
 						</button>
 					</div>
-					<NcButton type="primary" @click="showNewFormModal = true">
+					<NcButton variant="primary" @click="showNewFormModal = true">
 						<template #icon>
 							<PlusIcon :size="20" />
 						</template>
@@ -51,7 +51,7 @@
 						v-for="form in filteredForms"
 						:key="form.fileId"
 						:form="form"
-						@click="openForm(form)"
+						:href="getFormUrl(form)"
 						@delete="deleteForm(form)"
 					/>
 				</div>
@@ -80,7 +80,7 @@
 				<NcButton @click="cancelDelete">
 					{{ t('formvox', 'Cancel') }}
 				</NcButton>
-				<NcButton type="error" @click="confirmDelete">
+				<NcButton variant="error" @click="confirmDelete">
 					{{ t('formvox', 'Delete') }}
 				</NcButton>
 			</template>

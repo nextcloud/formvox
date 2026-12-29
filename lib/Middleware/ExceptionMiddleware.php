@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace OCA\FormVox\Middleware;
 
 use OCA\FormVox\AppInfo\Application;
+use OCA\FormVox\Controller\PublicController;
 use OCA\FormVox\Exception\ClientErrorException;
 use OCA\FormVox\Service\FormBrokenException;
 use OCA\FormVox\Service\FormLockedException;
 use OCA\FormVox\Service\InvalidAnswerException;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\DataResponse;
 use OCP\AppFramework\Http\JSONResponse;
 use OCP\AppFramework\Http\NotFoundResponse;
 use OCP\AppFramework\Http\ParameterOutOfRangeException;
@@ -24,6 +26,7 @@ use OCP\IL10N;
 use OCP\IRequest;
 use OCP\Lock\LockedException;
 use OCP\Security\Bruteforce\MaxDelayReached;
+use OCP\Security\RateLimiting\IRateLimitExceededException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -34,6 +37,9 @@ use Psr\Log\LoggerInterface;
  * Registered before FormAccessMiddleware, so its refusals unwind into this one.
  */
 class ExceptionMiddleware extends Middleware {
+	/** Refusals that end the attempt; after a wrong answer, file, password, proof, login or a rate limit an accepted one often follows, matchable by time. */
+	private const FINAL_REFUSALS = ['form_not_open', 'form_closed', 'form_full', 'already_answered', 'forbidden'];
+
 	public function __construct(
 		private IRequest $request,
 		private IConfig $config,
@@ -42,9 +48,29 @@ class ExceptionMiddleware extends Middleware {
 	) {
 	}
 
+	/**
+	 * A public submission or upload refused for good, one line at debug level, off unless the admin turns it on: the
+	 * form, and why. Never an accepted one, nor answers, ids or keys: Nextcloud adds the address, browser and time to
+	 * each line, which next to an accepted one could tell who gave which answer (#176).
+	 */
+	public function afterController(Controller $controller, string $methodName, Response $response): Response {
+		if ($controller instanceof PublicController && in_array($methodName, ['submit', 'uploadFile'], true)) {
+			$data = $response instanceof DataResponse || $response instanceof JSONResponse ? $response->getData() : null;
+			$reason = is_array($data) && is_string($data['reason'] ?? null) ? $data['reason'] : null;
+			if ($response->getStatus() >= 400 && in_array($reason, self::FINAL_REFUSALS, true)) {
+				$this->logger->debug('FormVox: public ' . ($methodName === 'submit' ? 'submission' : 'upload') . ' to form {form} refused: {reason}', [
+					'app' => Application::APP_ID,
+					'form' => (int)$this->request->getParam('fileId'),
+					'reason' => $reason,
+				]);
+			}
+		}
+		return $response;
+	}
+
 	public function afterException(Controller $controller, string $methodName, \Exception $exception): Response {
-		// Nextcloud's own answers: too many wrong passwords is a 429 from its brute-force middleware.
-		if ($exception instanceof OCSException || $exception instanceof MaxDelayReached) {
+		// Nextcloud's own answers: too many wrong passwords or requests is a 429 from its brute-force or rate-limit middleware.
+		if ($exception instanceof OCSException || $exception instanceof MaxDelayReached || $exception instanceof IRateLimitExceededException) {
 			throw $exception;
 		}
 		if ($this->returnsPage($controller, $methodName)) {

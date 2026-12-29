@@ -1,6 +1,7 @@
 import { createApp } from 'vue';
 import { translate, translatePlural } from '@nextcloud/l10n';
 import '@nextcloud/dialogs/style.css';
+import './styles/menus.css';
 import AdminSettings from './views/AdminSettings.vue';
 import { loadState } from '@nextcloud/initial-state';
 
@@ -45,6 +46,7 @@ const app = createApp(AdminSettings, {
   initialBranding: branding,
   initialTelemetry: telemetry,
   initialEmbedSettings: embedSettings,
+  initialExternalImages: loadState('formvox', 'externalImages', false),
   initialMsFormsSettings: msFormsSettings,
   initialPdfSettings: pdfSettings,
 });

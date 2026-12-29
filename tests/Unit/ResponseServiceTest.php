@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace OCA\FormVox\Tests\Unit;
 
+use OCA\FormVox\AuditLog\AuditLogger;
 use OCA\FormVox\Security\FormSanitizer;
 use OCA\FormVox\Service\AnswerValidator;
 use OCA\FormVox\Service\FormFileLocator;
@@ -17,6 +18,7 @@ use OCA\FormVox\Service\ResponseRules;
 use OCA\FormVox\Service\ResponseService;
 use OCA\FormVox\Service\SubmissionIds;
 use OCA\FormVox\Service\UploadService;
+use OCA\FormVox\Tests\Unit\Support\AuditContract;
 use OCA\FormVox\Tests\Unit\Support\EnglishL10N;
 use OCA\FormVox\Tests\Unit\Support\ReversibleCrypto;
 use OCP\Files\File;
@@ -43,6 +45,7 @@ class ResponseServiceTest extends TestCase {
 	private IURLGenerator $urlGenerator;
 	private IL10N $l;
 	private LoggerInterface $logger;
+	private AuditLogger $auditLogger;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -53,6 +56,7 @@ class ResponseServiceTest extends TestCase {
 		$this->urlGenerator = $this->createMock(IURLGenerator::class);
 		$this->l = $this->createMock(IL10N::class);
 		$this->logger = $this->createMock(LoggerInterface::class);
+		$this->auditLogger = $this->createMock(AuditLogger::class);
 
 		// As for a form file: its responses, and what was submitted, are in the form as read.
 		$this->formRepository->method('eachResponse')->willReturnCallback(fn (int $fileId, array $form) => array_values(array_filter($form['responses'] ?? [], 'is_array')));
@@ -71,7 +75,8 @@ class ResponseServiceTest extends TestCase {
 		});
 	}
 
-	private function service(): ResponseService {
+	private function service(?UploadService $uploads = null): ResponseService {
+		$uploads ??= $this->createMock(UploadService::class);
 		return new ResponseService(
 			$this->formRepository,
 			$this->fileLocator,
@@ -80,10 +85,11 @@ class ResponseServiceTest extends TestCase {
 			$this->urlGenerator,
 			$this->l,
 			$this->logger,
-			new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()),
+			new AnswerValidator($uploads, new EnglishL10N()),
 			new ReversibleCrypto(),
 			new FormSanitizer(),
-			new ResponseRules(new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()), $this->indexService)
+			new ResponseRules(new AnswerValidator($uploads, new EnglishL10N()), $this->indexService),
+			$this->auditLogger
 		);
 	}
 
@@ -198,7 +204,7 @@ class ResponseServiceTest extends TestCase {
 	}
 
 	// =====================================================================
-	// fingerprint — keyed, per form, without the share token (M13, L5, M34, T40)
+	// accountKey — keyed, per form, without the share token (M13, L5, M34, T40); nothing of the network (#176)
 	// =====================================================================
 
 	private function request(string $ip = '1.2.3.4', string $ua = 'UA'): IRequest {
@@ -208,26 +214,57 @@ class ResponseServiceTest extends TestCase {
 		return $req;
 	}
 
-	public function testTheFingerprintIsKeyedAndCannotBeReadBackToTheNetwork(): void {
-		$fp = $this->call('fingerprint', [7, $this->request(), null]);
+	public function testTheAccountKeyIsKeyedAndBelongsToOneForm(): void {
+		$key = $this->call('accountKey', [7, 'anna']);
 
-		$this->assertStringStartsWith('v2:', $fp);
-		$this->assertSame($fp, $this->call('fingerprint', [7, $this->request(), null]), 'the same visitor is recognised');
-		$this->assertStringNotContainsString('1.2.3.4', $fp);
-		$this->assertNotSame(hash('sha256', '1.2.3.4|UA'), substr($fp, 3));
+		$this->assertStringStartsWith('v2:', $key);
+		$this->assertSame($key, $this->call('accountKey', [7, 'anna']), 'the same account is recognised');
+		$this->assertStringNotContainsString('anna', $key, 'the account is not stored');
+		$this->assertNotSame($key, $this->call('accountKey', [8, 'anna']));
+		$this->assertNotSame($key, $this->call('accountKey', [7, 'bob']));
 	}
 
-	public function testTheFingerprintBelongsToOneForm(): void {
-		$this->assertNotSame($this->call('fingerprint', [7, $this->request(), null]), $this->call('fingerprint', [8, $this->request(), null]));
+	/** The same input as the fingerprint of a signed-in respondent before: who answered then is still recognised. */
+	public function testTheAccountKeyIsTheOneStoredBefore(): void {
+		$this->assertSame('v2:' . bin2hex((new ReversibleCrypto())->calculateHMAC('7|account|anna')), $this->call('accountKey', [7, 'anna']));
 	}
 
-	public function testASignedInRespondentIsCountedPerAccountWhereverTheyAre(): void {
-		$here = $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'anna']);
-		$elsewhere = $this->call('fingerprint', [7, $this->request('198.51.100.9', 'Safari'), 'anna']);
+	/**
+	 * Without login nothing of the network or browser is kept or checked: colleagues behind one address with the same
+	 * browser all answer, also where the form takes one answer each (#176).
+	 */
+	public function testWithoutLoginTheSameNetworkAndBrowserAnswerAgain(): void {
+		$form = ['settings' => ['allow_multiple' => false], 'questions' => [['id' => 'q1', 'type' => 'text', 'question' => 'Q']]];
+		// Even an index that would recognise anything does not refuse them.
+		$this->indexService->method('hasFingerprint')->willReturn(true);
+		$stored = [];
+		$this->responsePersistence->expects($this->exactly(2))->method('appendResponsePublic')
+			->willReturnCallback(function (int $fileId, array $response, array $effects, string $language, ?string $submission, bool $signedIn, ?string $account, ?string $target, ?string $participant) use (&$stored): array {
+				$stored[] = [$response['respondent'], $participant];
+				return $response;
+			});
 
-		$this->assertSame($here, $elsewhere);
-		$this->assertNotSame($here, $this->call('fingerprint', [7, $this->request('192.0.2.1', 'Firefox'), 'bob']));
-		$this->assertStringNotContainsString('anna', $here, 'the account is not stored');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Ann'], $this->request('192.0.2.1', 'Firefox'));
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Bob'], $this->request('192.0.2.1', 'Firefox'));
+
+		$this->assertSame([[['type' => 'anonymous'], null], [['type' => 'anonymous'], null]], $stored);
+	}
+
+	/** Signed in where the form asks: counted per account, by a key that goes apart from the response, never in it. */
+	public function testASignedInRespondentIsCountedPerAccountApartFromTheResponse(): void {
+		$form = ['settings' => ['allow_multiple' => false, 'require_login' => true], 'questions' => [['id' => 'q1', 'type' => 'text', 'question' => 'Q']]];
+		$stored = [];
+		$this->responsePersistence->method('appendResponsePublic')
+			->willReturnCallback(function (int $fileId, array $response, array $effects, string $language, ?string $submission, bool $signedIn, ?string $account, ?string $target, ?string $participant) use (&$stored): array {
+				$stored[] = [$response['respondent'], $participant, $account];
+				return $response;
+			});
+
+		$this->service()->submitAnonymousWithForm(7, $form, ['q1' => 'Ann'], $this->request('192.0.2.1', 'Firefox'), 'anna');
+		$this->service()->submitAnonymousWithForm(7, $form, ['q1' => 'Ann'], $this->request('198.51.100.9', 'Safari'), 'anna');
+
+		$key = $this->call('accountKey', [7, 'anna']);
+		$this->assertSame([[['type' => 'anonymous'], $key, null], [['type' => 'anonymous'], $key, null]], $stored, 'the same key wherever they are; no account queued');
 	}
 
 	// =====================================================================
@@ -766,17 +803,18 @@ class ResponseServiceTest extends TestCase {
 		$stored = ['id' => 'r1', 'submitted_at' => 'then', 'score' => ['total' => 3]];
 		$form = ['settings' => [], 'questions' => [], 'responses' => [$stored]];
 		$form[SubmissionIds::KEY] = [SubmissionIds::of('sub-0000000000000001', []) => 'r1'];
-		// The fingerprint is there: as a new submission it would be "already answered".
+		// The account answered: as a new submission it would be "already answered".
 		$this->indexService->method('hasFingerprint')->willReturn(true);
 		$this->responsePersistence->expects($this->never())->method('appendResponsePublic');
 		$req = $this->createMock(IRequest::class);
 
-		$this->assertSame($stored, $this->service()->submitAnonymousWithForm(1, $form, [], $req, null, 'sub-0000000000000001'));
+		$this->assertSame($stored, $this->service()->submitAnonymousWithForm(1, $form, [], $req, 'anna', 'sub-0000000000000001'));
 	}
 
 	public function testSubmitAnonymousDuplicateThrows(): void {
-		$form = ['settings' => [], 'questions' => []];
-		$this->indexService->method('hasFingerprint')->willReturn(true);
+		$form = ['settings' => ['require_login' => true], 'questions' => []];
+		$key = $this->call('accountKey', [1, 'anna']);
+		$this->indexService->method('hasFingerprint')->willReturnCallback(fn (array $form, string $seen) => $seen === $key);
 		$this->responsePersistence->expects($this->never())->method('appendResponsePublic');
 		$req = $this->createMock(IRequest::class);
 		$req->method('getRemoteAddress')->willReturn('ip');
@@ -784,7 +822,7 @@ class ResponseServiceTest extends TestCase {
 
 		$this->expectException(\RuntimeException::class);
 		$this->expectExceptionMessage('You have already submitted');
-		$this->service()->submitAnonymousWithForm(1, $form, [], $req);
+		$this->service()->submitAnonymousWithForm(1, $form, [], $req, 'anna');
 	}
 
 	public function testSubmitAnonymousExpiredThrows(): void {
@@ -844,21 +882,90 @@ class ResponseServiceTest extends TestCase {
 		$this->assertSame('Bob', $captured['respondent']['display_name']);
 	}
 
-	/** Signed in, named or not: the confirmation may carry the PDF. */
-	public function testWhetherTheRespondentWasSignedInGoesAlong(): void {
+	/** Only a form that records who answered sends by the account: what an anonymous one queues names none, signed in or not. */
+	public function testOnlyAFormThatRecordsWhoAnsweredQueuesTheAccount(): void {
 		$form = ['title' => 'F', 'settings' => ['allow_multiple' => true, 'anonymous' => true], 'questions' => [['id' => 'q1', 'type' => 'text', 'question' => 'Q']]];
-		$signedIn = [];
-		$this->responsePersistence->method('appendResponsePublic')->willReturnCallback(function ($id, $response, $effects, $language, $submission, $flag) use (&$signedIn) {
-			$signedIn[] = $flag;
+		$queued = [];
+		$this->responsePersistence->method('appendResponsePublic')->willReturnCallback(function ($id, $response, $effects, $language, $submission, $signedIn, $account) use (&$queued) {
+			$queued[] = [$signedIn, $account];
 			return $response;
 		});
 		$request = $this->createMock(\OCP\IRequest::class);
 
 		$this->service()->submitAuthenticated(1, $form, ['q1' => 'x'], 'bob', 'Bob');
-		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'y'], $request, null, null, null, 'bob');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'y'], $request, 'bob', null, null, 'own');
 		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'z'], $request);
 
-		$this->assertSame([true, true, false], $signedIn);
+		$this->assertSame([[true, 'bob'], [false, null], [false, null]], $queued);
+	}
+
+	/** Where the submit settled the confirmation goes rides along; on an anonymous form only that it was the account's own address. */
+	public function testWhereTheConfirmationGoesGoesAlong(): void {
+		$form = ['title' => 'F', 'settings' => ['allow_multiple' => true, 'anonymous' => true], 'questions' => [['id' => 'q1', 'type' => 'text', 'question' => 'Q']]];
+		$targets = [];
+		$this->responsePersistence->method('appendResponsePublic')->willReturnCallback(function ($id, $response, $effects, $language, $submission, $signedIn, $account, $target = null) use (&$targets) {
+			$targets[] = [$account, $target];
+			return $response;
+		});
+		$request = $this->createMock(IRequest::class);
+
+		$this->service()->submitAuthenticated(1, $form, ['q1' => 'x'], 'bob', 'Bob', null, null, 'typed');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'y'], $request, 'carol', null, null, 'own');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'y'], $request, 'carol', null, null, 'typed');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'y'], $request, null, null, null, 'account');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'z'], $request);
+
+		$this->assertSame([['bob', 'typed'], [null, 'own'], [null, null], [null, null], [null, null]], $targets);
+	}
+
+	/** On a form that stores answers anonymously the generated address question is asked and kept, whoever fills it in; nobody has to. */
+	public function testTheAddressQuestionIsAskedOfEveryoneOnAnAnonymousForm(): void {
+		$form = ['title' => 'F', 'settings' => ['allow_multiple' => true, 'anonymous' => true, 'require_login' => true, 'sendConfirmationEmail' => true], 'questions' => [
+			['id' => 'q1', 'type' => 'text', 'question' => 'Name', 'required' => true],
+			['id' => 'g1', 'type' => 'text', 'question' => 'Your email address', 'required' => true, 'autoGenerated' => true,
+				'useAsRespondentEmail' => true, 'validation' => ['type' => 'email', 'pattern' => '^\S+@\S+$']],
+		]];
+		$stored = [];
+		$this->responsePersistence->method('appendResponsePublic')->willReturnCallback(function ($id, $response) use (&$stored) {
+			$stored[] = $response['answers'];
+			return $response;
+		});
+		$request = $this->createMock(IRequest::class);
+
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Ann', 'g1' => 'ann@example.org'], $request, 'ann', null, null, 'own');
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Bob'], $request, 'bob');
+		$this->assertSame([['q1' => 'Ann', 'g1' => 'ann@example.org'], ['q1' => 'Bob']], $stored);
+		try {
+			$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Cleo', 'g1' => 'no address'], $request, 'cleo');
+			$this->fail('taken with an address the form refuses');
+		} catch (InvalidAnswerException $e) {
+			$this->assertSame('g1', $e->questionId);
+		}
+		$this->assertCount(2, $stored);
+	}
+
+	/** The form's own question with the flag is asked of everyone, signed in or not: required and kept as the owner made it. */
+	public function testTheFormsOwnAddressQuestionIsAskedOfEveryone(): void {
+		$form = ['title' => 'F', 'settings' => ['allow_multiple' => true, 'anonymous' => true, 'sendConfirmationEmail' => true], 'questions' => [
+			['id' => 'q1', 'type' => 'text', 'question' => 'Name', 'required' => true],
+			['id' => 'own', 'type' => 'text', 'question' => 'Your e-mail', 'required' => true, 'useAsRespondentEmail' => true,
+				'validation' => ['type' => 'email', 'pattern' => '^\S+@\S+$']],
+		]];
+		$stored = [];
+		$this->responsePersistence->method('appendResponsePublic')->willReturnCallback(function ($id, $response) use (&$stored) {
+			$stored[] = $response['answers'];
+			return $response;
+		});
+		$request = $this->createMock(IRequest::class);
+
+		$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Ann', 'own' => 'ann@example.org'], $request, null, null, null, 'own');
+		$this->assertSame([['q1' => 'Ann', 'own' => 'ann@example.org']], $stored);
+		try {
+			$this->service()->submitAnonymousWithForm(1, $form, ['q1' => 'Bob'], $request, null, null, null, 'typed');
+			$this->fail('taken without the form\'s own address question');
+		} catch (InvalidAnswerException $e) {
+			$this->assertSame('own', $e->questionId);
+		}
 	}
 
 	/** The respondent's language and, where their browser named a real one, time zone: for the PDF of the response. */
@@ -962,6 +1069,200 @@ class ResponseServiceTest extends TestCase {
 		$this->assertSame('anna', $updated['respondent']['user_id'], 'who answered stays who answered');
 	}
 
+	/** The share dialog's e-mail question; without its flag it is retired. */
+	private function apiFormWithEmail(bool $flagged): array {
+		$form = $this->apiForm();
+		$form['questions'][] = ['id' => 'g1', 'type' => 'text', 'question' => 'Your email address', 'required' => true,
+			'validation' => ['type' => 'email', 'pattern' => '^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$', 'errorMessage' => 'Please enter a valid email address'],
+			'useAsRespondentEmail' => $flagged, 'autoGenerated' => true];
+		return $form;
+	}
+
+	private function givenStored(array $responses): void {
+		$this->responsePersistence->method('update')
+			->willReturnCallback(fn (File $f, string $id, callable $change) => $change($responses[$id]));
+	}
+
+	public function testAnApiUpdateKeepsTheAnswerOfARetiredQuestionItLeavesOut(): void {
+		$this->givenStored(['r1' => ['id' => 'r1', 'answers' => ['c' => 'old', 'g1' => 'old@school.example']], 'r2' => ['id' => 'r2', 'answers' => ['c' => 'old']]]);
+
+		$updated = $this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r1', ['c' => 'red'], ['id' => 'k9']);
+		$this->assertSame(['c' => 'red', 'g1' => 'old@school.example'], $updated['answers'], 'asked no more, so not dropped');
+
+		$updated = $this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r2', ['c' => 'red'], ['id' => 'k9']);
+		$this->assertSame(['c' => 'red'], $updated['answers']);
+	}
+
+	public static function namedRetiredAnswers(): array {
+		return [
+			'corrected' => ['new@school.example'],
+			'erased as empty' => [''],
+			'erased as null' => [null],
+		];
+	}
+
+	/**
+	 * An integration corrects or erases the address a respondent once gave, as a person may ask under the GDPR.
+	 *
+	 * @dataProvider namedRetiredAnswers
+	 */
+	public function testAnApiUpdateThatNamesARetiredQuestionReplacesItsAnswer(?string $sent): void {
+		$this->givenStored(['r1' => ['id' => 'r1', 'answers' => ['c' => 'old', 'g1' => 'old@school.example']], 'r2' => ['id' => 'r2', 'answers' => ['c' => 'old']]]);
+
+		$updated = $this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r1', ['c' => 'red', 'g1' => $sent], ['id' => 'k9']);
+		$this->assertSame(['c' => 'red', 'g1' => $sent], $updated['answers']);
+
+		$updated = $this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r2', ['c' => 'red', 'g1' => $sent], ['id' => 'k9']);
+		$this->assertSame(['c' => 'red', 'g1' => $sent], $updated['answers'], 'named, so taken as named');
+	}
+
+	public static function refusedAddresses(): array {
+		return [
+			'no address' => ['not an address', 'Please enter a valid email address'],
+			'not text' => [['a@school.example'], "Invalid answer for question 'Your email address'"],
+		];
+	}
+
+	/**
+	 * A retired question takes only what it takes while it is asked, refused with the same error.
+	 *
+	 * @dataProvider refusedAddresses
+	 */
+	public function testAnApiUpdateRefusesAnAddressTheQuestionWouldRefuse(mixed $sent, string $error): void {
+		// A retired answer is checked against the stored one inside the update, which the store rolls back on a refusal.
+		$this->givenStored(['r1' => ['id' => 'r1', 'answers' => ['c' => 'old', 'g1' => 'old@school.example']]]);
+		$refused = [];
+		foreach (['asked' => true, 'retired' => false] as $state => $flagged) {
+			try {
+				$this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail($flagged), 'r1', ['c' => 'red', 'g1' => $sent], ['id' => 'k9']);
+				$refused[$state] = 'taken';
+			} catch (InvalidAnswerException $e) {
+				$refused[$state] = [$e->getMessage(), $e->questionId];
+			}
+		}
+
+		$this->assertSame(['asked' => [$error, 'g1'], 'retired' => [$error, 'g1']], $refused);
+	}
+
+	/** An integration that sends back what it read is not refused for an old address the field would refuse now. */
+	public function testAnApiUpdateTakesBackTheStoredAddressAsItWasRead(): void {
+		$this->givenStored(['r1' => ['id' => 'r1', 'answers' => ['c' => 'old', 'g1' => ' anna@school.example']], 'r2' => ['id' => 'r2', 'answers' => ['c' => 'old', 'g1' => 'old@school.example']]]);
+
+		$updated = $this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r1', ['c' => 'red', 'g1' => ' anna@school.example'], ['id' => 'k9']);
+		$this->assertSame(['c' => 'red', 'g1' => ' anna@school.example'], $updated['answers'], 'sent back unchanged: taken as stored');
+
+		$this->expectException(InvalidAnswerException::class);
+		$this->expectExceptionMessage('Please enter a valid email address');
+		$this->service()->updateViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), 'r2', ['c' => 'red', 'g1' => ' anna@school.example'], ['id' => 'k9']);
+	}
+
+	private const RID = '7f0c1d2e-3a4b-4c5d-8e6f-0123456789ab';
+
+	/** A closed form with a file question; g1 is the retired e-mail question. */
+	private function closedFormWithFile(): array {
+		$form = $this->openFormWithFile();
+		$form['settings']['share_expires_at'] = '2001-01-01T00:00:00Z';
+		return $form;
+	}
+
+	private function openFormWithFile(): array {
+		$form = $this->apiFormWithEmail(false);
+		$form['questions'][0]['options'][] = ['value' => 'blue'];
+		$form['questions'][] = ['id' => 'f1', 'type' => 'file', 'question' => 'CV', 'maxFiles' => 1];
+		return $form;
+	}
+
+	/** The uploads after the form moved into app data: another file id, and the type Nextcloud gives the name. */
+	private function movedUploads(): UploadService {
+		$uploads = $this->createMock(UploadService::class);
+		$uploads->method('getUpload')->willReturnCallback(function (File $form, string $rid, string $name): File {
+			$upload = $this->createMock(File::class);
+			$upload->method('getId')->willReturn($name === 'cv.pdf' ? 19 : 23);
+			$upload->method('getName')->willReturn($name);
+			$upload->method('getSize')->willReturn(14);
+			$upload->method('getMimetype')->willReturn('application/pdf');
+			return $upload;
+		});
+		return $uploads;
+	}
+
+	/** The response as the store holds it, changed under the form's rules as ResponseStore::change does. */
+	private function storedUnderTheRules(array $form, array $response): void {
+		$rules = new ResponseRules(new AnswerValidator($this->createMock(UploadService::class), new EnglishL10N()), $this->indexService);
+		$this->responsePersistence->method('update')->willReturnCallback(function (File $f, string $id, callable $change, array $sent = []) use ($form, $response, $rules): array {
+			$new = $change($response);
+			$rules->assertChange($form, $response, $new, $sent);
+			return $new;
+		});
+	}
+
+	/** As 1.5 stored it: the upload's first file id and the type the browser named. */
+	private static function storedCv(): array {
+		return ['fileId' => 3, 'filename' => 'cv.pdf', 'originalName' => 'cv.pdf', 'size' => 14, 'mimeType' => 'application/octet-stream', 'responseId' => self::RID];
+	}
+
+	/** The same upload as Nextcloud has it in app data. */
+	private static function freshCv(): array {
+		return array_replace(self::storedCv(), ['fileId' => 19, 'mimeType' => 'application/pdf']);
+	}
+
+	/** An integration erases an old address on a closed form and sends the file answer back as it read it. */
+	public function testAFileAnswerSentBackAsReadLetsAnOldAddressBeErasedOnAClosedForm(): void {
+		$form = $this->closedFormWithFile();
+		$this->storedUnderTheRules($form, ['id' => 'r1', 'answers' => ['c' => 'red', 'f1' => self::storedCv(), 'g1' => 'old@school.example']]);
+		// Its parts in another order, as a client may rebuild an object.
+		$read = array_reverse(self::storedCv(), true);
+
+		$updated = $this->service($this->movedUploads())->updateViaApi(7, $this->createMock(File::class), $form, 'r1', ['c' => 'red', 'f1' => $read, 'g1' => null], ['id' => 'k9']);
+
+		$this->assertSame(['c' => 'red', 'f1' => self::freshCv(), 'g1' => null], $updated['answers'], 'the file as Nextcloud has it now');
+	}
+
+	/** An upload sent back as read is stored as Nextcloud has it now, as any file answer an update names. */
+	public function testOnAnOpenFormAFileAnswerSentBackAsReadIsStoredAsNextcloudHasIt(): void {
+		$form = $this->openFormWithFile();
+		$this->storedUnderTheRules($form, ['id' => 'r1', 'answers' => ['c' => 'red', 'f1' => self::storedCv(), 'g1' => 'old@school.example']]);
+
+		$updated = $this->service($this->movedUploads())->updateViaApi(7, $this->createMock(File::class), $form, 'r1', ['c' => 'blue', 'f1' => self::storedCv()], ['id' => 'k9']);
+
+		$this->assertSame(['c' => 'blue', 'f1' => self::freshCv(), 'g1' => 'old@school.example'], $updated['answers']);
+	}
+
+	public static function changedFileAnswers(): array {
+		return [
+			'another file' => [['f1' => ['responseId' => self::RID, 'filename' => 'cv2.pdf', 'originalName' => 'cv2.pdf']]],
+			'the same file as named now' => [['f1' => ['responseId' => self::RID, 'filename' => 'cv.pdf']]],
+			'the file left out' => [[]],
+		];
+	}
+
+	/**
+	 * Anything but the stored file answer is a change, which a closed form refuses.
+	 *
+	 * @dataProvider changedFileAnswers
+	 */
+	public function testOnAClosedFormAChangedFileAnswerIsRefused(array $file): void {
+		$form = $this->closedFormWithFile();
+		$this->storedUnderTheRules($form, ['id' => 'r1', 'answers' => ['c' => 'red', 'f1' => self::storedCv(), 'g1' => 'old@school.example']]);
+
+		try {
+			$this->service($this->movedUploads())->updateViaApi(7, $this->createMock(File::class), $form, 'r1', ['c' => 'red', 'g1' => null] + $file, ['id' => 'k9']);
+			$this->fail('a changed file answer on a closed form');
+		} catch (ResponseRefusedException $e) {
+			$this->assertSame([410, 'form_closed'], [$e->getStatus(), $e->getReason()]);
+		}
+	}
+
+	/** A new response is never asked a retired question, through the form or the API: what comes for it is left out. */
+	public function testAnApiResponseGivesARetiredQuestionNoAnswer(): void {
+		$this->responsePersistence->method('append')->willReturnArgument(1);
+
+		foreach (['new@school.example', 'not an address'] as $sent) {
+			$created = $this->service()->submitViaApi(7, $this->createMock(File::class), $this->apiFormWithEmail(false), ['c' => 'red', 'g1' => $sent], ['id' => 'k9']);
+			$this->assertSame(['c' => 'red'], $created['answers']);
+		}
+	}
+
 	/**
 	 * One delete path for web and API, and for deleting everything; the webhooks of each follow from the background job,
 	 * queued by the persistence in the same write (ResponsePersistenceServiceTest) (L33, PO, review 3a-4).
@@ -972,6 +1273,33 @@ class ResponseServiceTest extends TestCase {
 		$this->responsePersistence->expects($this->once())->method('deleteAll')->with($file)->willReturn([[], []]);
 
 		$this->service()->deleteResponse(7, $file, 'r1');
+		$this->service()->deleteAllResponses(7, $file);
+	}
+
+	public function testDeletingAllResponsesWritesTheAuditLogWithTheCount(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('deleteAll')->willReturn([[['id' => 'r1'], ['id' => 'r2']], []]);
+		$this->auditLogger->expects($this->once())->method('log')
+			->with('formvox.responses.deleted', $this->anything(), ['count' => 2, 'fileId' => 7])
+			->willReturnCallback(AuditContract::assertHolds(...));
+
+		$this->service()->deleteAllResponses(7, $file);
+	}
+
+	public function testDeletingOneResponseWritesNoAuditLog(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('delete')->willReturn([['id' => 'r1'], []]);
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->service()->deleteResponse(7, $file, 'r1');
+	}
+
+	public function testAFailedDeleteOfAllResponsesWritesNoAuditLog(): void {
+		$file = $this->createMock(File::class);
+		$this->responsePersistence->method('deleteAll')->willThrowException(new \RuntimeException('locked'));
+		$this->auditLogger->expects($this->never())->method('log');
+
+		$this->expectException(\RuntimeException::class);
 		$this->service()->deleteAllResponses(7, $file);
 	}
 }
